@@ -1,0 +1,4 @@
+interface:
+  display_name: "小小森林 · 英语动画导演"
+  short_description: "从固定角色选角、九宫格故事板到分段生成和双语成片，逐步审核"
+  default_prompt: "使用 $english-animation 开始或继续制作小小森林英语动画，完成当前步骤后等我确认。"

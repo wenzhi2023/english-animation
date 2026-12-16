@@ -1,0 +1,35 @@
+{
+  "project": "~/EnglishAnimation/小小森林",
+  "cast": "角色库/v2",
+  "cast_status": "待确认",
+  "age": "3–8岁",
+  "language": "美式英语，英上中下",
+  "duration_seconds": [
+    30,
+    45,
+    60,
+    75
+  ],
+  "segment_seconds": 15,
+  "aspect_ratio": "16:9",
+  "storyboard": "3x3",
+  "provider": "shengying",
+  "default_duration_seconds": 45,
+  "min_target_words": 3,
+  "shots_per_segment": [
+    4,
+    5
+  ],
+  "typical_shot_seconds": [
+    3,
+    4
+  ],
+  "reaction_seconds": [
+    0.5,
+    1
+  ],
+  "boards_per_segment": 1,
+  "credential_source": "~/.config/shengying-h3/config.json",
+  "seed": 1214,
+  "generation_mode": "fast"
+}
