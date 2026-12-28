@@ -1,10 +1,10 @@
 # English Animation · 英语启蒙动画导演
 
-面向 3–8 岁儿童的 Codex Skill。用原创角色和短剧练习英语，支持 30、45、60、75 秒，默认 45 秒。每段 15 秒，每步由创作者审核。
+面向 3–8 岁儿童的 Codex Skill。用原创角色和短剧练习英语，支持 30、45、60、75 秒，默认 45 秒。按 15 秒规划素材，剪辑时长灵活，每步由创作者审核。
 
 ## 安装
 
-需要 Git、Python 3.11 或更新版本、FFmpeg 和 ffprobe。图片生成需要 ImageGen，视频生成需要同级目录下的 [声影 Skill](https://github.com/wenzhi2023/ShengyingSkill) 和有效授权。仅策划故事时无需视频额度。
+需要 Git、Python 3.11 或更新版本、FFmpeg 和 ffprobe。图片优先原生生图，没有原生能力时用声影，视频生成需要同级目录下的 [声影 Skill](https://github.com/wenzhi2023/ShengyingSkill) 和有效授权。仅策划故事时无需视频额度。
 
 在尚未安装本技能时运行以下命令。已有版本请先备份个人配置。
 
@@ -21,8 +21,16 @@ python3 -B scripts/studio.py --help
 1. 修改 config.json 中的 project 和 cast，分别指向系列目录和其中的角色库。仓库仅含示例设定，不含角色图片、声音或剧集。
 2. 在 Codex 新会话中输入「使用 $english-animation 为我的原创系列准备角色库」。已有素材可提供角色.json、全员.png、单人四视图 PNG 和标准 WAV。
 3. 输入「使用 $english-animation 设计五个 45 秒的故事，练习 on、under、behind。先给我看选题」。
-4. 逐步确认选题、剧本、选角、文字分镜、九宫格、彩色关键帧、导演提示词、分段制作和后期。续作时提供剧集目录。
+4. 逐步确认选题、剧本、选角、文字分镜、仅供人阅读的九宫格、彩色关键帧、导演提示词、分段制作和后期。续作时提供剧集目录。
 
-## V2.0 创作指南
+## V3.0 创作指南
 
 从[故事结构](references/story.md)选择开场与反转，用[喜剧表演](references/comedy.md)和[情境英语](references/english.md)设计可预测的动作，在[视听设计](references/directing.md)和[创作质检](references/quality.md)阶段复核音画与学习线索。完整规则见 [SKILL.md](SKILL.md)。
+
+## 离线检查
+
+每段在第 5 步出一张九宫格供人理解剧情。第 6 步起只用独立素材，不把阅读图拆格、上传或写进导演提示词。旧记录保留，续作遇到旧引用先另存新方案，重新编号、核对并送审。
+
+- 第 7 步使用 `python3 -B scripts/stage.py 剧集目录 review 分段.json 提示词.txt 审阅单.md`，一次列全各段文件。配置示例字段见[分段检查](references/editing.md)。
+- 第 8 步提取上一段已审尾帧后，上传、复用或预留前执行 `python3 -B scripts/preflight.py 剧集目录 分段.json --ready`。此命令只检查本地文件，不会创建云任务。
+- 运行 `python3 -B -m unittest discover -s tests` 进行离线回归。
