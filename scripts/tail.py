@@ -1,7 +1,7 @@
 """Extract the last displayed frame from an approved previous segment."""
 import json,sys,subprocess,tempfile
 from pathlib import Path
-from stage import check,digest
+from stage import check,digest,review_path
 
 def extract(folder,source,target):
     ep=Path(folder).resolve()
@@ -9,9 +9,10 @@ def extract(folder,source,target):
     part=state['part']
     check(state['stage']==8 and part>1,'仅用于第二段及以后的接续')
     prev=state['history'][-1]
-    src=Path(source).resolve()
+    src=review_path(ep,source)
+    files=prev.get("files",{})
     out=Path(target).resolve()
-    check(prev.get('stage')==8 and prev['part']==part-1 and prev['files'].get(str(src))==digest(src),'必须使用上一段已确认的原片')
+    check(prev.get('stage')==8 and prev['part']==part-1 and files.get(src.relative_to(ep).as_posix(),files.get(str(src)))==digest(src),'必须使用上一段已确认的原片')
     check(out.is_relative_to(ep) and out.suffix=='.png','输出须为剧集目录内的 PNG')
     out.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
