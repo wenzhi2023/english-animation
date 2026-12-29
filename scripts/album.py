@@ -1,0 +1,156 @@
+"""Read one album without changing the installed skill's project settings."""
+import argparse
+import csv
+import json
+import re
+from pathlib import Path
+
+from stage import check, digest
+
+MODES = ('manual', 'semi', 'auto')
+PHASES = ('单集创作', '拍摄设计', '视频生成', '智能剪辑与修复', '成片验收与交付', '已定稿')
+# Preserve stage 8 for segment tools and 9/10 for existing delivery readers.
+STAGES = (1, 7, 8, 8, 9, 10)
+
+
+def read_album(folder, episode):
+    root = Path(folder).expanduser().resolve()
+    match = re.fullmatch(r'EP(0*[1-9][0-9]*)', episode.upper())
+    check(match, '集号示例 EP001')
+    number = int(match[1])
+    ep = f'EP{number:03d}'
+
+    def asset(name):
+        p = root / name
+        check(p.resolve() == p and p.is_file() and p.stat().st_size and
+              p.is_relative_to(root) and '临时素材' not in p.parts, f'专辑原件异常 {name}')
+        return p.relative_to(root).as_posix()
+
+    settings = asset('专辑设定.md')
+    header = next((s for s in (root / settings).read_text().splitlines()
+                   if '岁' in s and re.search(r'L[0-5]', s)), '')
+    age = re.search(r'(\d+)\s*[–—~至-]\s*(\d+)\s*岁', header)
+    level = re.search(r'L[0-5]', header)
+    types = list(dict.fromkeys(re.findall(r'([\u4e00-\u9fff]+型)', re.sub(r'\([^)]*\)', '', header))))
+    check(age and level and types and int(age[1]) == int(level[0][1])+2
+          and int(age[2]) == int(age[1])+1, '核对专辑首行年龄、等级与类型')
+    guides = [f'课程大纲/{level[0]}.md'] + [f'专辑类型/{t}.md' for t in types]
+    for name in guides:
+        check((root.parent / name).is_file(), f'缺少 {name}')
+
+    with (root / asset('剧集规划.tsv')).open(encoding='utf-8-sig', newline='') as f:
+        table = csv.reader(f, delimiter='\t')
+        check(next(table, []) == ['集数','核心词汇','核心句型'], '规划表头错误')
+        rows = list(table)
+    check(len(rows) >= number and all(len(row)==3 and row[0]==f'EP{i:03d}'
+          for i,row in enumerate(rows,1)), '集号缺失、重复或不连续')
+    _, words, sentence = rows[number-1]
+    targets = [w.strip() for w in words.split(',')]
+    check(all(targets) and len(set(w.casefold() for w in targets)) >= 3 and
+          re.search(r'[a-zA-Z]', sentence) and sentence.strip().endswith(('.', '?', '!')),
+          '请核对三个不同核心词和完整句型')
+
+    cast = {}
+    for c in json.loads((root / asset('角色库/角色.json')).read_text()):
+        if c.get('形象状态') != '已确认' or c.get('声音状态') != '已确认':
+            continue
+        key = c['id']
+        check(key and key not in cast, '角色 ID 缺失或重复')
+        cast[key] = {'名字': c['名字'], **{k: asset('角色库/'+c[k]) for k in ('四视图','标准音频')}}
+    scenes = [asset(p.relative_to(root)) for p in sorted((root/'世界观/场景库').iterdir())
+              if p.suffix.lower() in ('.png','.jpg','.jpeg')]
+    check(cast and scenes, '缺少正式角色或场景')
+    world = [asset('世界观/'+n) for n in ('世界观.md','地点.tsv')]
+    base = root/'原创动画'
+    matches = [p for p in base.glob('EP*') if re.fullmatch(f'EP0*{number}(-.+)?', p.name)]
+    check(len(matches)<=1, '同一集存在多个工程，先核对')
+    project = matches[0] if matches else base/ep
+    check(project.resolve()==project and (not project.exists() or project.is_dir()), '工程路径异常')
+    return dict(album=root.name, episode=ep, project=project.relative_to(root).as_posix(),
+                age=age[0], level=level[0], types=types, guides=guides, words=targets,
+                sentence=sentence, cast=cast, scenes=scenes, world=world,
+                settings_sha256=digest(root/settings), cast_sha256=digest(root/'角色库/角色.json'))
+
+
+def gate(state):
+    phase = state['phase']
+    if phase == 6:
+        return 'done'
+    if phase == 3 and not state.get('authorization'):
+        return 'authorize'
+    if phase == 5 or state['mode']=='manual' or (phase==1 and state['mode']=='semi'):
+        return 'approve'
+    return 'qc'
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('album', type=Path)
+    parser.add_argument('episode')
+    parser.add_argument('--mode', choices=MODES, default='semi')
+    parser.add_argument('--init', action='store_true')
+    args = parser.parse_args()
+    context = read_album(args.album, args.episode)
+    project = args.album.expanduser().resolve()/context['project']
+    progress = project/'项目进度.json'
+    if args.init:
+        check(not project.exists(), '已有工程请续作，禁止覆盖')
+        project.mkdir(parents=True)
+        state = dict(version=4, mode=args.mode, phase=1, stage=1, part=1, total=0,
+                     pending={}, history=[], album=context)
+        with progress.open('x') as f:
+            json.dump(state, f, ensure_ascii=False, indent=2)
+    existing = json.loads(progress.read_text()) if progress.is_file() else {}
+    print(json.dumps(dict(context=context, version=existing.get('version',3) if existing else None,
+                          mode=existing.get('mode'), phase=existing.get('phase'), stage=existing.get('stage')),
+                     ensure_ascii=False, indent=2))
+
+
+def verify(root, state):
+    context = state['album']
+    check(root.parent.name == '原创动画' and state['mode'] in MODES and
+          state['stage'] == STAGES[state['phase']-1], '核对 V4 工程与阶段')
+    check(context == read_album(root.parent.parent, context['episode']),
+          '专辑、词句或演员资料已变，请先核对版本')
+
+
+def review_v4(root, state, paths):
+    phase = state['phase']
+    check(all(p.stat().st_size for p in paths), '成果为空')
+    if phase == 1:
+        text = '\n'.join(p.read_text() for p in paths if p.suffix in ('.md','.txt'))
+        context = state['album']
+        check(context['sentence'] in text and all(
+            re.search(r'(?<![a-z])'+re.escape(w)+r'(?![a-z])', text, re.I)
+            for w in context['words']), '创作方案须保留本集核心词句')
+    if phase == 2:
+        parts = []
+        for p in paths:
+            if p.suffix.lower()=='.json':
+                plan = json.loads(p.read_text(encoding='utf-8-sig'))
+                if isinstance(plan, dict) and plan.get('module')=='video':
+                    part = plan.get('local_only', {}).get('part')
+                    check(type(part) is int, '请填写分段编号')
+                    parts.append(part)
+        check(parts and sorted(parts)==list(range(1,len(parts)+1)), '分段须从 1 开始且连续唯一')
+        state['total'] = len(parts)
+        if state['mode']=='manual':
+            check(any('九宫格' in p.name and p.suffix.lower() in ('.png','.jpg','.jpeg')
+                      for p in paths), '精创模式须附九宫格阅读图')
+    if phase >= 3:
+        check(any(p.suffix.lower()=='.mp4' for p in paths), '请附实际视频')
+    if phase == 5:
+        check(any(p.suffix.lower()=='.srt' for p in paths), '请附双语字幕')
+
+
+def advance(state):
+    if state['phase']==3 and state['part']<state['total']:
+        state['part'] += 1
+    else:
+        state['phase'] += 1
+        state['stage'] = STAGES[state['phase']-1]
+        state['part'] = 1
+
+
+if __name__ == '__main__':
+    main()

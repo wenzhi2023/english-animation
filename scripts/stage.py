@@ -31,10 +31,23 @@ def step(folder,action,*args):
     else:
         s=json.loads(p.read_text())
     n=s['stage']
+    v4 = s.get('version') == 4
+    if v4:
+        import album
+        if action=='status':
+            s.update(phase_name=album.PHASES[s['phase']-1], gate=album.gate(s))
+        else:
+            album.verify(p.parent.resolve(), s)
     if action=='status':
         print(json.dumps(s,ensure_ascii=False,indent=2))
         return
-    if action=='segments':
+    if v4 and action=='authorize':
+        check(s['phase']==3 and len(args)==3 and args[0].isascii() and args[0].isdecimal()
+              and int(args[0])>=s['total'] and args[1].isascii() and args[1].isdecimal() and int(args[1])>0 and all(a.strip() for a in args),
+              '请提供本集任务次数上限、费用上限及用户授权原话')
+        s['authorization']=dict(limit=int(args[0]), budget=int(args[1]), reply=args[2])
+        s['history'].append(dict(authorization=s['authorization']))
+    elif action=='segments':
         check(n==8 and not s['total'] and len(args)==1 and int(args[0])>0,'仅在进入步骤8时设置段数')
         s['total']=int(args[0])
     elif action=='review':
@@ -44,6 +57,10 @@ def step(folder,action,*args):
         if n==5:
             check(any(a.suffix.lower() in {'.png','.jpg','.jpeg','.webp'} for a in args),
                   '第五步须提供实际九宫格阅读图')
+        if v4:
+            album.review_v4(root, s, args)
+            if s['phase']==3:
+                check(s.get('authorization'), '缺少本集生成授权')
         if n==7:
             from preflight import check_plan
             plans = []
@@ -55,6 +72,11 @@ def step(folder,action,*args):
             check(plans, '第七步需提交分段视频 JSON')
             for plan in plans:
                 check_plan(root, plan)
+                if v4:
+                    boards = {digest(a) for a in args if '九宫格' in a.name}
+                    for image in json.loads(plan.read_text(encoding='utf-8-sig'))['reference_images']:
+                        if (root/image).exists():
+                            check(digest(root/image) not in boards, '九宫格副本不可作为参考')
                 prompt = resolve(root, json.loads(plan.read_text(encoding='utf-8-sig'))['prompt_file'])
                 check(prompt in args, '请一同提交分段提示词正文')
         if n==9:
@@ -64,15 +86,33 @@ def step(folder,action,*args):
             from dialogue import validate
             validate(args)
         s['pending']={Path(os.path.relpath(a, root)).as_posix():digest(a) for a in args}
-    elif action=='approve':
+    elif action=='approve' or (v4 and action=='qc'):
+        if v4:
+            check(action==album.gate(s), '当前需要 '+album.gate(s))
+            check(' '.join(args).strip(), '请提供质检证据或用户原话')
         check(s['pending'] and ' '.join(args).strip(),'需要待审成果和用户确认原话')
         pending = {Path(os.path.relpath(resolve(folder, k, n==9), Path(folder).resolve())).as_posix(): h
                    for k, h in s['pending'].items()}
         check(len(pending)==len(s['pending']) and all(digest(resolve(folder, k, n==9))==h for k,h in pending.items()),'文件已改变，请重新审核')
-        s['history'].append(dict(stage=n,part=s['part'],files=pending,reply=' '.join(args),time=datetime.datetime.now().astimezone().isoformat()))
+        event=dict(stage=n,part=s['part'],files=pending,time=datetime.datetime.now().astimezone().isoformat())
+        event['reply' if action=='approve' else 'evidence']=' '.join(args)
+        if v4:
+            event.update(phase=s['phase'],action=action)
+        s['history'].append(event)
         s['pending']={}
-        if n==8 and s['part']<s['total']: s['part']+=1
+        if v4:
+            album.advance(s)
+        elif n==8 and s['part']<s['total']: s['part']+=1
         else: s.update(stage=n+1,part=1)
+    elif v4 and action=='rewind':
+        check(len(args)==1 and 1<=int(args[0])<=min(5,s['phase']), '请指定已到达的五步阶段')
+        phase=int(args[0])
+        s['history'].append(dict(rewind=phase,previous=s['phase']))
+        s.update(phase=phase,stage=album.STAGES[phase-1],pending={},part=1)
+        if phase<=3:
+            s.pop('authorization',None)
+        if phase<=2:
+            s['total']=0
     elif action=='rewind':
         check(len(args)==1 and 1<=int(args[0])<=min(9,n),'仅允许回退')
         s['history'].append(dict(rewind=int(args[0]),previous=n))
@@ -81,5 +121,8 @@ def step(folder,action,*args):
     tmp=p.with_suffix('.tmp')
     tmp.write_text(json.dumps(s,ensure_ascii=False,indent=2))
     tmp.replace(p)
+    if v4:
+        print(album.PHASES[s['phase']-1],album.gate(s))
+        return
     print('已完成' if s['stage']==10 else (s['stage'],s['part'],'待确认' if s['pending'] else '待制作'))
 if __name__=='__main__': step(*sys.argv[1:])

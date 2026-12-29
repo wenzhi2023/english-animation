@@ -8,7 +8,9 @@ def extract(folder,source,target):
     state=json.loads((ep/'项目进度.json').read_text())
     part=state['part']
     check(state['stage']==8 and part>1,'仅用于第二段及以后的接续')
-    prev=state['history'][-1]
+    if state.get('version')==4:
+        check(state['phase']==3, '已结束分段生成')
+    prev=next(item for item in reversed(state['history']) if 'authorization' not in item)
     src=review_path(ep,source)
     files=prev.get("files",{})
     out=Path(target).resolve()

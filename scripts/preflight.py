@@ -15,8 +15,8 @@ def approved_boards(root):
     if not state.exists():
         return set()
     return {h for entry in json.loads(state.read_text())['history']
-            if entry.get('stage') == 5
-            for name, h in entry['files'].items()
+            for name, h in entry.get('files', {}).items()
+            if entry.get('stage') == 5 or (entry.get('phase') == 2 and BOARD.search(name))
             if Path(name).suffix.lower() in {'.png', '.jpg', '.jpeg', '.webp'}}
 
 
@@ -50,6 +50,15 @@ def check_plan(folder, config, ready=False):
     if ready:
         state = json.loads((root / '项目进度.json').read_text())
         check(state['stage']==8 and local.get('part')==state['part'], '配置不是当前待制作片段')
+
+        if state.get('version')==4:
+            from album import verify
+            verify(root, state)
+            check(state['phase']==3 and state.get('authorization'), '缺少本集生成授权或已结束生成')
+            approved = next(e['files'] for e in reversed(state['history']) if e.get('phase')==2)
+            for source in (path,prompt):
+                check(approved.get(source.relative_to(root).as_posix())==digest(source),
+                      '配置或正文未通过拍摄设计审核，请重新送审')
 
     total = 0
     for key, label, limit in [('reference_images','图',9), ('reference_audios','音频',3),

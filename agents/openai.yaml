@@ -1,4 +1,4 @@
 interface:
   display_name: "英语动画导演"
-  short_description: "从固定角色选角、九宫格阅读图到分段生成和双语成片，逐步审核"
-  default_prompt: "使用 $english-animation 开始或继续制作英语动画，完成当前步骤后等我确认。"
+  short_description: "按专辑词句制作英语动画，支持五步审核流程与旧版续作"
+  default_prompt: "使用 $english-animation 核对专辑、集号和现有进度，按相应审核模式制作。"
