@@ -6,6 +6,8 @@
 
 [五步流程与三种模式](references/album.md) 支持精创、半自动和全自动审核路由。第一阶段提供只读预览、初始化和进度管理，默认半自动。[第二阶段](references/production.md) 提供故事时间表、分段导演配置和授权生成工具。旧工程继续使用下方九步流程。
 
+V4 第四、五步按 [第三阶段混剪与复核](references/repair.md) 执行。支持逐句补录、帧级剪辑、双语字幕和导出音轨偏移检测。剪辑需要 NumPy 和 Pillow。
+
 ## 安装
 
 需要 Git、Python 3.11 或更新版本、FFmpeg 和 ffprobe。图片优先原生生图，没有原生能力时用声影，视频生成需要同级目录下的 [声影 Skill](https://github.com/wenzhi2023/ShengyingSkill) 和有效授权。仅策划故事时无需视频额度。

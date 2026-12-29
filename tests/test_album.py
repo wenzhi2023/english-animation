@@ -150,9 +150,9 @@ class AlbumTest(unittest.TestCase):
                 return dict(request_id='example')
             if op=='reserve':
                 if not remote:
-                    remote.update(id='abc',status='reserved',payload=body)
+                    remote.update(id='abc',status='reserved',deployment_id='d',payload=dict(body,deployment_id='d'))
                     raise TimeoutError()
-                self.assertEqual(remote['payload'],body)
+                self.assertEqual(remote['payload'],dict(body,deployment_id='d'))
             if op=='submit':
                 remote.update(status='running')
             return remote

@@ -94,6 +94,9 @@ def execute(root, config, ids, action, cost, call):
         result = call('inspect' if action=='submit' else 'status','--task',job['id'])
     if action in ('submit','reserve'):
         actual = dict(result['payload'])
+        if 'deployment_id' in actual:
+            check(result.get('deployment_id') and actual.pop('deployment_id')==result['deployment_id'],
+                  '服务端部署编号不符')
         for k in ('module','request_id'):
             if k not in actual and result.get(k)==data[k]:
                 actual[k]=result[k]
