@@ -7,6 +7,8 @@ description: 制作与续作原创英语启蒙动画短剧。支持专辑五步�
 
 先读工作区规则。专辑原创先读 [V4 专辑流程](references/album.md)，运行 `python3 -B scripts/album.py 专辑目录 EP编号`。正式表决定词句，专辑决定年龄、类型、场景和演员，优先于全局默认。新专辑剧集仅用 album.py --init 创建，默认半自动。V4 以 phase 和该指南的审核、授权规则为准，下文旧编号只用于查找创作与技术规范。自动模式不代表已获费用授权或采纳。咨询不初始化。
 
+V4 前三步执行 [单集制作工具](references/production.md)，用 timeline.py 生成送审稿和分段配置，用 generate.py 核对并执行已授权的首次拍摄。
+
 已有无 version 的旧项目、参考改编及独立九步工程沿用下文 V3 规则，不升级历史进度。所有流程遵守素材归档、完整英文、开场、生成安全和交付规范。
 
 读取本目录 config.json，按 project 定位系列，使用其中 cast 指向的角色库。角色库以 角色.json、全员.png、每位角色的同名 PNG 四视图和 WAV 标准录音为准。视频调用使用 $shengying，遵循其 SKILL.md 与 references/api.md。创作新系列时单独指定项目和角色库。

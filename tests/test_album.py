@@ -25,7 +25,7 @@ class AlbumTest(unittest.TestCase):
             path.write_text(name)
         (self.root/'专辑设定.md').write_text('3–4 岁 · L1 · [故事动画型](../专辑类型/故事动画型.md)')
         (self.root/'角色库/角色.json').write_text(json.dumps([dict(
-            id='a',名字='A',形象状态='已确认',声音状态='已确认',四视图='a.png',标准音频='a.wav')]))
+            id='a',名字='小安',形象状态='已确认',声音状态='已确认',四视图='a.png',标准音频='a.wav')]))
         self.plan = self.root/'剧集规划.tsv'
         self.plan.write_text('集数\t核心词汇\t核心句型\nEP001\tone, two, three\tCount with me!\n')
         self.progress = self.ep/'项目进度.json'
@@ -116,3 +116,58 @@ class AlbumTest(unittest.TestCase):
 
     def test_manual(self):
         self.run_flow('manual')
+
+    def test_segment(self):
+        from timeline import build
+        from generate import run
+        self.init('semi')
+        src=self.ep/'story.json'
+        data=dict(title='Demo',actors=['a'],scene='世界观/场景库/a.png',type='故事动画型',
+                  idea='demo',notes='demo',beats=[
+                      dict(action='数一数',end=5,actor='a',en='Count with me!',zh='一起数'),
+                      dict(action='伸手',end=15,actor='a',en='One, two, three!',zh='一二三'),
+                      dict(action='停顿',end=30)])
+        src.write_text(json.dumps(data))
+        build(self.ep,src,'draft')
+        step(self.ep,'review',src,self.ep/'draft/创作方案.md')
+        step(self.ep,'approve','test')
+        frame=self.ep/'key.png'
+        frame.write_text('key')
+        design=self.ep/'design.json'
+        design.write_text(json.dumps([dict(frames=['key.png'],camera=['近景','中景']),
+                                      dict(frames=['key.png'],camera=['全景'])]))
+        build(self.ep,src,'shoot',design)
+        step(self.ep,'review',*(self.ep/'shoot').iterdir())
+        step(self.ep,'qc','test')
+        step(self.ep,'authorize','2','20','test')
+        plan=self.ep/'shoot/01.json'
+        ids={k:'id'+str(i) for i,k in enumerate(json.loads(plan.read_text())['local_only']['sha256'].values())}
+        calls=[]
+        remote={}
+        def stub(op,*args,body=None):
+            calls.append(op)
+            if op=='uuid':
+                return dict(request_id='example')
+            if op=='reserve':
+                if not remote:
+                    remote.update(id='abc',status='reserved',payload=body)
+                    raise TimeoutError()
+                self.assertEqual(remote['payload'],body)
+            if op=='submit':
+                remote.update(status='running')
+            return remote
+        def act(op,cost=10):
+            return run(self.ep,plan,ids,op,cost,stub)
+        self.assertEqual(len(act('preview')['image_ids']),3)
+        with self.assertRaises(SystemExit):
+            act('reserve',21)
+        self.assertEqual(calls,[])
+        with self.assertRaises(TimeoutError):
+            act('reserve')
+        act('reserve')
+        self.assertEqual(calls.count('uuid'),1)
+        act('submit')
+        with self.assertRaises(SystemExit):
+            act('submit')
+        self.assertEqual(calls.count('submit'),1)
+        self.assertEqual(act('status')['id'],'abc')
