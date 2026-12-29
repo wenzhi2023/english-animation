@@ -114,6 +114,30 @@ def verify(root, state):
           '专辑、词句或演员资料已变，请先核对版本')
 
 
+def audit_files(paths, state):
+    """Keep the checked render and the reviewed render bound across phases."""
+    state.pop('audit_pending',None)
+    reports=[p for p in paths if p.name=='成片检查.json']
+    check(len(reports)<=1,'一次只审一个导出版本')
+    if reports:
+        report=json.loads(reports[0].read_text())
+        check(report.get('flags')==[] and report.get('lines'), '检查报告有异常或不完整')
+        checksums=[report.get(k) for k in ('video_sha256','clean_sha256','srt_sha256')]
+        check(len(set(checksums))==3 and None not in checksums,'缺少已核对的成片摘要')
+    if state['phase']==5:
+        prior=next((e.get('audited') for e in reversed(state['history']) if e.get('phase')==4),None)
+        if prior:
+            check(not reports or set(prior)==set(checksums),'成片已变，请回到剪辑复核')
+            checksums=prior
+        elif not reports:
+            return
+    elif not reports:
+        return
+    actual=[digest(p) for p in paths if p.suffix.lower() in ('.mp4','.srt')]
+    check(sorted(actual)==sorted(checksums),'请同时送审报告对应的双语版、无字幕版和字幕')
+    state['audit_pending']=checksums
+
+
 def review_v4(root, state, paths):
     phase = state['phase']
     check(all(p.stat().st_size for p in paths), '成果为空')
@@ -139,6 +163,8 @@ def review_v4(root, state, paths):
                       for p in paths), '精创模式须附九宫格阅读图')
     if phase >= 3:
         check(any(p.suffix.lower()=='.mp4' for p in paths), '请附实际视频')
+    if phase in (4,5):
+        audit_files(paths,state)
     if phase == 5:
         check(any(p.suffix.lower()=='.srt' for p in paths), '请附双语字幕')
 

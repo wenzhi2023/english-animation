@@ -98,6 +98,8 @@ def step(folder,action,*args):
         event['reply' if action=='approve' else 'evidence']=' '.join(args)
         if v4:
             event.update(phase=s['phase'],action=action)
+            if 'audit_pending' in s:
+                event['audited']=s.pop('audit_pending')
         s['history'].append(event)
         s['pending']={}
         if v4:
@@ -107,6 +109,7 @@ def step(folder,action,*args):
     elif v4 and action=='rewind':
         check(len(args)==1 and 1<=int(args[0])<=min(5,s['phase']), '请指定已到达的五步阶段')
         phase=int(args[0])
+        s.pop('audit_pending',None)
         s['history'].append(dict(rewind=phase,previous=s['phase']))
         s.update(phase=phase,stage=album.STAGES[phase-1],pending={},part=1)
         if phase<=3:

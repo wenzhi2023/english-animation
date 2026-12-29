@@ -96,7 +96,7 @@ def build(root, source, dest, design=None):
             images.append(tail)
             local['previous_tail'] = tail
             labels.append(f'图{len(images)}为上段末帧，承接状态')
-        lines = ['。'.join(labels)+'。','单画面，无文字，无字幕。仅说话者动嘴，逐词完整读出，保持道具和站位连续。']
+        lines = ['。'.join(labels)+'。','单画面，无文字，无字幕。参考录音只用于辨认音色，禁止播放参考录音或复读样音台词。仅念下列中文双引号内的英文，每处一次。无对白时闭嘴，仅保留环境声。仅说话者动嘴，逐词完整读出，保持道具和站位连续。']
         first = index
         while start<offset+15:
             beat = data['beats'][index]

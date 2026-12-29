@@ -28,7 +28,7 @@ def clock(frame, fps):
 
 def schedule(plan, story):
     fps = plan['fps']
-    check(fps in (24,25,30), '需要整数帧率')
+    check(type(fps) is int and fps in (24,25,30), '需要整数帧率')
     lines = [b for b in story['beats'] if b.get('en')]
     cues, starts = [], []
     cursor = 0
@@ -39,7 +39,7 @@ def schedule(plan, story):
         check(0<=lo<hi and 0<length and all(type(i)==int for i in (length,lo,hi)), '镜头帧号错误')
         for cue in cut.get('speech',[]):
             start, end = cue['window']
-            check(0<=start<end<=length and (not cues or cursor+start>=cues[-1][1]), '对白重叠或越界')
+            check(type(start) is int and type(end) is int and 0<=start<end<=length and (not cues or cursor+start>=cues[-1][1]), '对白重叠或越界')
             check(len(cues)<len(lines) and cue['line']==len(cues)+1,'对白顺序不符')
             line = lines[len(cues)]
             check(line['actor']==cue['actor'] and cue['sync'] in ('mouth','insert'), '核对说话人和口型策略')
@@ -77,6 +77,8 @@ def mix(root,plan,starts,frames,cues,out):
         water=np.convolve(rng.normal(size=len(track)),np.ones(32)/32,mode='same')
         track+=.009*water
         for cut,frame,hz,gain in plan['bubbles']:
+            check(0<=cut<len(starts) and 0<=frame<(starts+[frames])[cut+1]-starts[cut]
+                  and 0<hz<RATE/2 and 0<=gain<=1, '音效位置或参数越界')
             pos=(starts[cut]+frame)*unit
             t=np.arange(min(int(.21*RATE),len(track)-pos))/RATE
             track[pos:pos+len(t)]+=gain*np.sin(2*math.pi*hz*(t+3*t*t))*np.exp(-25*t)*np.minimum(1,600*t)
@@ -102,19 +104,35 @@ def card(line,plan,path,center):
     img.save(path)
 
 
+def captions(cues, fps, total):
+    for i,(a,b,line,cue) in enumerate(cues):
+        next_start=cues[i+1][0] if i+1<len(cues) else total
+        stop=b if cue.get('hard_end') else min(max(b+2,a+fps),next_start)
+        check(a<stop<=next_start,'字幕越界')
+        yield a,stop,f"{i+1}\n{clock(a,fps)} --> {clock(stop,fps)}\n{line['en']}\n{line['zh']}\n"
+
+
+def reviewed(root,plan):
+    state=json.loads((root/'项目进度.json').read_text())
+    check(state.get('version')==4 and state['phase'] in (4,5,6),'仅用于 V4 剪辑和验收')
+    src=resolve(root,plan['story'])
+    approved=next(e['files'] for e in reversed(state['history']) if e.get('phase')==1)
+    check(approved.get(plan['story'])==digest(src),'故事与审核版本不符')
+    result=schedule(plan,json.loads(src.read_text()))
+    for name,sha in plan['hashes'].items():
+        check(digest(resolve(root,name))==sha,'素材变化 '+name)
+    check(all(c['audio'] in plan['hashes'] for _,_,_,c in result[2]),'音频缺少摘要')
+    check(all(s in plan['hashes'] for s in plan['sources']), '视频缺少摘要')
+    return result
+
+
 def render(root,plan,destination):
     root=Path(root).resolve()
     state=json.loads((root/'项目进度.json').read_text())
     check(state.get('version')==4 and state['phase'] in (4,5),'仅用于 V4 剪辑和验收')
-    src=resolve(root,plan['story'])
-    approved=next(e['files'] for e in reversed(state['history']) if e.get('phase')==1)
-    check(approved.get(plan['story'])==digest(src),'故事与审核版本不符')
-    starts,total,cues=schedule(plan,json.loads(src.read_text()))
+    starts,total,cues=reviewed(root,plan)
     dest=(root/destination).resolve()
     check(dest.is_relative_to(root/'临时素材') and not dest.exists(),'请使用临时素材下的新版本')
-    for name,sha in plan['hashes'].items():
-        check(digest(resolve(root,name))==sha,'素材变化 '+name)
-    check(all(c['audio'] in plan['hashes'] for _,_,_,c in cues),'音频缺少摘要')
     dest.mkdir(parents=True)
     fps=plan['fps']
     width,height=plan['size']
@@ -150,14 +168,13 @@ def render(root,plan,destination):
         args2=['-i',clean]
         overlays=[]
         blocks=[]
+        blocks_iter=iter(captions(cues,fps,total))
         for i,(a,b,line,cue) in enumerate(cues,1):
             png=Path(tmp)/f'{i}.png'
             card(line,plan,png,cue.get("center",.5))
             args2+=['-i',png]
-            stop=min(max(b+2,a+fps),cues[i][0]-1 if i<len(cues) else total)
-            if cue.get('hard_end'):
-                stop=b
-            blocks.append(f"{i}\n{clock(a,fps)} --> {clock(stop,fps)}\n{line['en']}\n{line['zh']}\n")
+            _,stop,block=next(blocks_iter)
+            blocks.append(block)
             inp='0:v' if i==1 else f's{i-1}'
             overlays.append(f"[{inp}][{i}:v]overlay=0:H-h:enable='between(n,{a},{stop-1})'[s{i}]")
         subs.write_text('\n'.join(blocks))

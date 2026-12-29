@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 
-from repair import RATE, clock, probe, run, schedule, speech
+from repair import RATE, clock, probe, run, reviewed, speech
 from stage import check, resolve
 
 
@@ -17,10 +17,14 @@ def align(audio, reference, start, radius):
     count=len(reference)
     check(len(segment)>=count and count>0,'音轨被截断')
     size=1 << (len(segment)+count-2).bit_length()
+    reference=reference.astype(np.float64)
+    segment=segment.astype(np.float64)
     corr=np.fft.irfft(np.fft.rfft(segment,size)*np.conj(np.fft.rfft(reference,size)),size)
-    energy=np.r_[0.,np.cumsum(segment.astype(float)**2)]
-    denom=np.sqrt((energy[count:]-energy[:-count])*np.sum(reference.astype(float)**2))
-    scores=corr[:len(denom)]/np.maximum(1e-12,denom)
+    energy=np.r_[0.,np.cumsum(segment**2)]
+    denom=np.sqrt((energy[count:]-energy[:-count])*np.sum(reference**2))
+    # Silent windows must not win through FFT roundoff divided by near-zero energy.
+    scores=np.divide(corr[:len(denom)],denom,out=np.zeros_like(denom),
+                     where=denom>max(1e-10,denom.max()*1e-6))
     pos=int(np.argmax(scores))
     return left+pos-start, float(scores[pos])
 
@@ -28,7 +32,7 @@ def align(audio, reference, start, radius):
 def inspect(root, plan, video, dest):
     fps=plan['fps']
     unit=RATE//fps
-    starts,total,cues=schedule(plan,json.loads(resolve(root,plan['story']).read_text()))
+    starts,total,cues=reviewed(root,plan)
     v,a=probe(video)
     check(int(v['nb_frames'])==total and v['avg_frame_rate']==f'{fps}/1','帧数或帧率偏差')
     audio=np.frombuffer(run('-i',video,'-vn','-ac',1,'-ar',RATE,'-f','f32le','-'),dtype='<f4')
