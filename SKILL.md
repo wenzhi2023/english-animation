@@ -68,3 +68,5 @@ V4 第四、五步按 [第三阶段混剪与复核](references/repair.md) 执行
 
 ## 故事吸引力与节奏
 原创故事与互动动画从选题到成片均执行 [表演与节奏](references/pace.md)。拍摄时长和成片时长分别规划。原有审核、音画同步和费用权限继续生效。
+
+新作按 [新作导演检查及完整声音](references/pace.md) 填写 direction 和 direct，先用 timeline.py 验证，剪辑用 soundstage.py 合成五层声音，独立看片填写观察记录后执行 direction.py，逐项解决创意与技术问题。测试工程不得写入正式审批。

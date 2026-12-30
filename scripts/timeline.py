@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 
 from album import verify
+from direction import direction, validate_direction
 from dialogue import validate
 from preflight import check_plan
 from stage import check, digest, resolve
@@ -30,6 +31,7 @@ def performance(beat):
 
 
 def story(context, data):
+    notes = validate_direction(data)
     actors = data['actors']
     check(1 <= len(actors) <= 3 and len(set(actors)) == len(actors)
           and set(actors) <= context['cast'].keys(), '核对本集演员')
@@ -51,13 +53,13 @@ def story(context, data):
         check(not re.search('[“”\n]',en), '每条只填一句原文')
         if en:
             spoken.append(en)
-        lines.append(f"| {start}–{end} | {beat['action']}{performance(beat)} | {names.get(actor,'—')} | {en} | {zh} |")
+        lines.append(f"| {start}–{end} | {beat['action']}{performance(beat)}{direction(beat)} | {names.get(actor,'—')} | {en} | {zh} |")
         start = end
     check(start and start%15==0 and context['sentence'] in spoken, '核对分段总长与原句')
     for word in context['words']:
         check(re.search(r'(?<![a-z])'+re.escape(word)+r'(?![a-z])',' '.join(spoken),re.I),
               '对白缺少 '+word)
-    return '\n'.join(lines+['',data['notes'],''])
+    return '\n'.join(lines+['',data['notes'],*notes,''])
 
 
 def build(root, source, dest, design=None):
@@ -118,7 +120,7 @@ def build(root, source, dest, design=None):
             voice = '无对白'
             if beat.get('actor'):
                 voice = cast[beat['actor']]['名字']+'说“'+beat['en']+'”'
-            lines.append(f"{start-offset}–{beat['end']-offset}秒，{camera}。{beat['action']}{performance(beat)}。{voice}")
+            lines.append(f"{start-offset}–{beat['end']-offset}秒，{camera}。{beat['action']}{performance(beat)}{direction(beat)}。{voice}")
             start = beat['end']
             index += 1
         check(len(shot['camera'])==index-first,'请逐条安排机位')

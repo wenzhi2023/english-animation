@@ -30,3 +30,30 @@ python3 scripts/pace.py 观察.json --film 双语.mp4 双语.srt
 ### 落点混音
 
 在干声粗剪上执行 `python3 scripts/effects.py 干声.mp4 双语.srt 音效.json 新版.mp4`。音效 JSON 是数组，各项含 file（相对清单的本地文件）、sha256、page（来源页面）、title、license、at（成片秒）、length（从音效开头取多少秒）、db（衰减，负数）。工具校验来源域名、摘要、时长及对白避让，复制画面、混入音效，拒绝覆写。授权仍须查原页面，输出须复查音量和偏移。
+
+## 新作导演检查
+
+新故事在 timeline.py 的故事 JSON 加 direction，旧稿和旧审批保持兼容。每一拍都要写 emotion、reaction、change 和 direct。预备动作先于接触，接触有后果，给旁观者一个不同的反应。动作受身体结构限制。一次失败之后改变办法、代价或知情人。景别跟着线索走，交代空间后用特写给证据，再回到同框看结果。互动期间两个选项同等清楚，声音、视线、字幕和焦点不能泄题。问题后不给新台词，留一拍独立判断。揭晓时实际试验答案，不能假装听到了孩子。
+
+示例为字段片段，初值只定义本集需要的状态。
+```json
+{
+  "direction":{"initial":{"箱子":"关","同伴":"未见"},"interactive":true,"comedy":true,"min_wait":2},
+  "direct":{"goal":"找球","prepare":"先贴耳","camera":"侧近景","focus":"箱盖","sound":"轻响","requires":{"箱子":"关"},"sets":{"同伴":"听到"},"gag":"找球","escalation":"第一次轻弹"}
+}
+```
+
+direct.requires 写实际依赖的道具和认知。sets 只写改变的项，值用统一短语。预拍检查会逐拍传递状态，查未知条件及冲突。喜剧同组至少两次不同 escalation 和不同 reaction。互动时在问题后的无声拍加 wait（挑战名）与 neutral=true，下一拍填同名 resolve 与 consequence（答案怎样改变动作）。审核稿和拍摄正文使用同一份表演数据。检查语言和状态标注是否属实仍须看片。
+
+## 完整声音与成片复核
+
+对白干声视频不含旧配乐和音效。保留正确对白，在真实动作帧上标环境、动作、表演声与配乐。先试音，逐项核对授权，复用仅限可读且摘要一致的授权文件。声音不替角色加词。环境铺底，动作跟接触点，角色表演跟身体反应，音乐让位于听辨和互动。明确安排静默的原因。保留原片。
+
+```sh
+python3 scripts/soundstage.py 干声.mp4 双语.srt 音轨.json 试听.mp4 > 混音检查.json
+python3 scripts/direction.py 故事.json 观察.json 试听.mp4 双语.srt
+```
+
+使用与 repair.py 相同的 NumPy 环境，统一 48 kHz 单声道。音轨.json 是含 cues 数组的对象。每项写 layer（ambience、reaction、action、music）、file（相对清单路径）、sha256、at（开始秒）、offset（源起点秒）、length（秒）、peak_db（目标峰值）、fade（边缘淡入淡出秒）。音效另写 title、page、license，配乐写 rights 为 original 或 user-supplied。未用层在 omit 以层名为键说明理由。工具不会下载素材或代替授权审核。自动对白避让、峰值余量、原视频流复制、逐句相关偏移检查。峰值只是找落点的线索，听到的起声可能更早。低电平按每 100ms RMS 相对本片第90百分位低35dB统计，不以填满静音为目标。
+
+观察.json 保留前述实际 beats，另填 hook、acting、comedy、cause、camera、interaction、sound、ending，每项如 {"at":3.4,"evidence":"手松开后球滚到桌下","ok":true}。不适用项解释原因。先静音看角色目标和因果，再带声音检查笑点、提前泄题、反应、空档和结尾。拿成片重新填证据，不复用计划。工具查时长、字幕、停滞和人工标出的未解决项。标注无法让脚本自动识别笑点。创作复核和技术检查各自通过后才送审，保留原有 audit.py、审批和版本约束。
