@@ -16,6 +16,19 @@ def write(path, text):
         f.write(text)
 
 
+def performance(beat):
+    keys = ('emotion', 'reaction', 'change')
+    if not any(k in beat for k in keys):
+        return ''
+    parts = []
+    for k, label in zip(keys, ('情绪', '反应', '新情况')):
+        value = beat.get(k)
+        check(isinstance(value, str) and value.strip() and not re.search('[“”"|\n]', value),
+              '表演须含无对白的 emotion、reaction、change')
+        parts.append(label + ' ' + value.strip())
+    return '。' + '，'.join(parts)
+
+
 def story(context, data):
     actors = data['actors']
     check(1 <= len(actors) <= 3 and len(set(actors)) == len(actors)
@@ -38,7 +51,7 @@ def story(context, data):
         check(not re.search('[“”\n]',en), '每条只填一句原文')
         if en:
             spoken.append(en)
-        lines.append(f"| {start}–{end} | {beat['action']} | {names.get(actor,'—')} | {en} | {zh} |")
+        lines.append(f"| {start}–{end} | {beat['action']}{performance(beat)} | {names.get(actor,'—')} | {en} | {zh} |")
         start = end
     check(start and start%15==0 and context['sentence'] in spoken, '核对分段总长与原句')
     for word in context['words']:
@@ -105,7 +118,7 @@ def build(root, source, dest, design=None):
             voice = '无对白'
             if beat.get('actor'):
                 voice = cast[beat['actor']]['名字']+'说“'+beat['en']+'”'
-            lines.append(f"{start-offset}–{beat['end']-offset}秒，{camera}。{beat['action']}。{voice}")
+            lines.append(f"{start-offset}–{beat['end']-offset}秒，{camera}。{beat['action']}{performance(beat)}。{voice}")
             start = beat['end']
             index += 1
         check(len(shot['camera'])==index-first,'请逐条安排机位')
