@@ -33,6 +33,10 @@ class AlbumTest(unittest.TestCase):
     def init(self, mode):
         with patch.object(sys, 'argv', ['album',str(self.root),'EP1','--init','--mode',mode]):
             album.main()
+        # Reproduce pre-director V4 files for backwards compatibility tests.
+        state=self.state()
+        self.assertEqual(state.pop('creative'),1)
+        self.progress.write_text(json.dumps(state))
 
     def state(self):
         return json.loads(self.progress.read_text())

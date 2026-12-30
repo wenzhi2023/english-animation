@@ -20,7 +20,7 @@ def approved_boards(root):
             if Path(name).suffix.lower() in {'.png', '.jpg', '.jpeg', '.webp'}}
 
 
-def check_plan(folder, config, ready=False):
+def check_plan(folder, config, ready=False, *, recovery=False):
     root = Path(folder).resolve()
     path = review_path(root, config)
     plan = json.loads(path.read_text(encoding='utf-8-sig'))
@@ -55,6 +55,9 @@ def check_plan(folder, config, ready=False):
             from album import verify
             verify(root, state)
             check(state['phase']==3 and state.get('authorization'), '缺少本集生成授权或已结束生成')
+            if state.get('creative') and not recovery:
+                from creative import ready as verify_creative
+                verify_creative(root,state)
             approved = next(e['files'] for e in reversed(state['history']) if e.get('phase')==2)
             for source in (path,prompt):
                 check(approved.get(source.relative_to(root).as_posix())==digest(source),

@@ -58,7 +58,8 @@ def execute(root, config, ids, action, cost, call):
     state = json.loads(path.read_text())
     check(state.get('version')==4 and not state['pending'], '只处理 V4 当前未送审片段')
     config = resolve(root,config)
-    check_plan(root,config,True)
+    # Retrieval of an existing task must not depend on newly required creative files.
+    check_plan(root,config,True,recovery=action in ('status','download'))
     plan = json.loads(config.read_text())
     data = payload(root,plan,ids)
     signature = hashlib.sha256(json.dumps(data,sort_keys=True).encode()).hexdigest()

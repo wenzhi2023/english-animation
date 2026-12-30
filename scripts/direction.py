@@ -84,6 +84,15 @@ def audit(data,observed,movie,srt):
         check(0<=row.get('at',-1)<duration and clean(row.get('evidence')),key+' 缺实际时间和证据')
         if row.get('ok') is not True:
             issues.append([key,row['at'],row['evidence']])
+    report['scope']='annotation-only'
+    if 'events' in observed:
+        from narrative import screen
+        evidence=screen(movie, observed)
+        report['narrative']=evidence
+        issues.extend(evidence['issues'])
+        report['scope']='observed-events'
+    elif 'development' in data:
+        issues.append('缺少初看事件')
     report['creative_issues']=issues
     return report
 

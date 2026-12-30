@@ -62,6 +62,10 @@ def story(context, data):
     return '\n'.join(lines+['',data['notes'],*notes,''])
 
 
+def shot_line(shot):
+    return '视线 '+shot['sightline']+'。接触 '+shot['contact']+'。衔接 '+shot['continuity']+'。声音线索 '+shot['soundCue']
+
+
 def build(root, source, dest, design=None):
     root = Path(root).resolve()
     state = json.loads((root/'项目进度.json').read_text())
@@ -70,6 +74,10 @@ def build(root, source, dest, design=None):
     src = resolve(root,source)
     data = json.loads(src.read_text())
     context = state['album']
+    if state.get('creative'):
+        from creative import develop, design_check
+        if not design:
+            develop(root,data)
     copy = story(context,data)
     out = (root/dest).resolve()
     check(out.is_relative_to(root) and not out.exists(), '请使用剧集内新版本目录')
@@ -112,6 +120,10 @@ def build(root, source, dest, design=None):
             local['previous_tail'] = tail
             labels.append(f'图{len(images)}为上段末帧，承接状态')
         lines = ['。'.join(labels)+'。','单画面，无文字，无字幕。参考录音只用于辨认音色，禁止播放参考录音或复读样音台词。仅念下列中文双引号内的英文，每处一次。无对白时闭嘴，仅保留环境声。仅说话者动嘴，逐词完整读出，保持道具和站位连续。']
+        if state.get('creative'):
+            design_check(shot)
+            local['story_sha256']=digest(src)
+            lines.append(shot_line(shot))
         first = index
         while start<offset+15:
             beat = data['beats'][index]

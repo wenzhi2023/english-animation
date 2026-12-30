@@ -10,7 +10,7 @@ class PaceTests(unittest.TestCase):
     def test_pause_and_repeat(self):
         events = [dict(end=8, action='turn', change='found')]
         result = review(events, [(0,1,'Where?'),(6,7,'Where!')],8)
-        self.assertEqual(review(events, [], 7.9999)["changes"], 1)
+        self.assertEqual(review(events, [], 7.9999)["annotations"], 1)
         self.assertEqual(len(result['review']),3)
         with self.assertRaises(ValueError):
             review(events,[(1,3,'a'),(2,4,'b')],8)

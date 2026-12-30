@@ -13,12 +13,14 @@ def review(beats, lines, duration):
     notes = []
     cursor = last = 0
     changes = []
+    structured = bool(beats) and all('kind' in e for e in beats)
     for beat in beats:
         end = beat['end']
         if not cursor < end <= duration+.06 or not beat['action'].strip():
             raise ValueError('事件时轴错误')
+        # Legacy free text is an annotation, never a measure of plot development.
         change = beat.get('change', '').strip()
-        if change and change not in changes:
+        if not structured and change and change not in changes:
             if not changes and cursor > 2:
                 notes.append(f'{cursor:g}s 才开始首个变化')
             if cursor-last > 5:
@@ -28,7 +30,7 @@ def review(beats, lines, duration):
         cursor = end
     if abs(cursor-duration) > .06:
         raise ValueError('观察记录未覆盖全片')
-    if duration-last > 5 or not changes:
+    if not structured and (duration-last > 5 or not changes):
         notes.append(f'{last:g}–{duration:g}s 核对结尾或未标注变化')
     prev = 0
     seen = {}
@@ -42,7 +44,11 @@ def review(beats, lines, duration):
             notes.append(f'{seen[key]:g}s / {start:g}s 复练有何新证据？')
         seen[key] = start
         prev = end
-    return dict(seconds=duration, changes=len(changes), lines=len(lines), review=notes)
+    result = dict(seconds=duration, annotations=len(changes), lines=len(lines), review=notes)
+    if structured:
+        from narrative import inspect
+        result['narrative'] = inspect(beats,duration)
+    return result
 
 
 def stamp(s):

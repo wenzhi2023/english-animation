@@ -59,6 +59,9 @@ def step(folder,action,*args):
                   '第五步须提供实际九宫格阅读图')
         if v4:
             album.review_v4(root, s, args)
+            if s.get('creative'):
+                from creative import review
+                review(root,s,args)
             if s['phase']==3:
                 check(s.get('authorization'), '缺少本集生成授权')
         if n==7:
@@ -97,6 +100,10 @@ def step(folder,action,*args):
         event=dict(stage=n,part=s['part'],files=pending,time=datetime.datetime.now().astimezone().isoformat())
         event['reply' if action=='approve' else 'evidence']=' '.join(args)
         if v4:
+            if s.get('creative'):
+                from creative import review
+                review(Path(folder).resolve(),s,[resolve(folder,k,n==9) for k in pending])
+                event['creative']=1
             event.update(phase=s['phase'],action=action)
             if 'audit_pending' in s:
                 event['audited']=s.pop('audit_pending')
@@ -114,6 +121,8 @@ def step(folder,action,*args):
         s.update(phase=phase,stage=album.STAGES[phase-1],pending={},part=1)
         if phase<=3:
             s.pop('authorization',None)
+        if phase==1:
+            s['creative']=1
         if phase<=2:
             s['total']=0
     elif action=='rewind':
