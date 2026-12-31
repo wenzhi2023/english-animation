@@ -1,0 +1,84 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>导演工作台 · 空间预演</title>
+<style>
+*{box-sizing:border-box}body{background:#f7f4ea;color:#163e40;font:16px/1.6 system-ui;margin:2vw auto;padding:0 3%;max-width:1280px}
+main{display:grid;grid-template-columns:1.4fr 1fr;gap:22px}article{background:white;border-radius:18px;padding:20px;min-width:0}
+h1{font-size:23px}h2{font-size:20px;margin:8px 0}small,summary{color:#92603e}button{cursor:pointer;border:0;padding:10px 14px;background:#e2eee9;color:#184443;border-radius:8px;font-weight:600}button.active,#play{background:#145753;color:white}
+input{width:100%;accent-color:#145753}nav{display:flex;gap:3px;overflow:auto}nav button{padding:8px 0;min-width:29px}
+#clock{font-variant-numeric:tabular-nums;float:right}canvas{width:100%;background:#183c3f;border-radius:12px;display:block;margin:12px 0}
+#caption{min-height:3.2em;color:#a64d27;font-weight:650}#details p{margin:9px 0}#map{background:#f1f3ed}
+@media(max-width:800px){main{grid-template-columns:1fr}article{padding:12px}}
+</style>
+<small>导演工作台　 /　无声调度示意　 /　非渲染画面</small><h1 id="title"></h1>
+<main><article>
+<small id="unit"></small><b id="clock"></b>
+<canvas width="960" height="540" id="stage"></canvas>
+<div id="caption"></div>
+<nav></nav><input type="range" min="0" step=".01">
+<button id="play">播放</button> <button id="back">上一镜</button> <button id="next">下一镜</button>
+<label><input style="width:auto" type="checkbox" id="hide">隐藏提示</label>
+<p><small>分镜调度示意 · 虚线是移动路线。图标代表主体或道具中心，不模拟穿套、景深或精确遮挡。</small></p>
+</article><article id="details"><small id="camera"></small><h2 id="focus"></h2><div id="notes"></div></article></main>
+<details open><summary>场景俯视与机位</summary><p id="space"></p><canvas id="map" width="1120" height="250"></canvas></details><h2>分镜索引 · 点击定位</h2><div id="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px"></div>
+<script>
+const data=/*DATA*/, rows=data.rows, $=id=>document.getElementById(id);
+const seek=document.querySelector('input'),nav=document.querySelector('nav'),ctx=$('stage').getContext('2d');
+$('title').textContent=data.brief;$('space').textContent=data.space;seek.max=rows.at(-1).end;
+function point(c,x,y,text,color,r=30){
+ c.fillStyle=color;c.beginPath();c.arc(x,y,r,0,7);c.fill();
+ c.fillStyle='#132f33';c.font='bold '+Math.min(22,1.75*r/text.length)+'px system-ui';c.textAlign='center';c.fillText(text,x,y+7);
+}
+function path(c,x,y,u,v){
+ c.strokeStyle='#92b9af';c.lineWidth=4;c.setLineDash([8,6]);c.beginPath();c.moveTo(x,y);c.lineTo(u,v);c.stroke();c.setLineDash([])
+}
+const map=$('map').getContext('2d');
+for(const [name,[x,y]] of Object.entries(data.map||{})){
+ if(name.startsWith('机'))path(map,x,y,560,84);
+ point(map,x,y,name,name.startsWith('机')?'#f5c087':'#9ed1bf',32)
+}
+let idx=0,anim=0,last;
+const buttons=rows.map((s,i)=>{const b=document.createElement('button');b.textContent=i+1;b.style.flex=s.end-s.start;b.onclick=()=>jump(i);nav.append(b);return b});
+function jump(i){seek.value=rows[Math.max(0,Math.min(i,rows.length-1))].start;draw()}
+function draw(){
+ const t=+seek.value;idx=rows.findIndex(s=>s.end>t);if(idx<0)idx=rows.length-1;
+ const s=rows[idx],p=(t-s.start)/(s.end-s.start);
+ $('clock').textContent=t.toFixed(2)+' / '+seek.max+' s';
+ $('unit').textContent='段 '+(1+Math.floor(s.start/15))+'　镜 '+(idx+1)+'　'+s.start+'–'+s.end+' s';
+ buttons.forEach((b,j)=>b.classList.toggle('active',j===idx));
+ ctx.clearRect(0,0,960,540);
+ ctx.strokeStyle='#47716f';ctx.strokeRect(45,32,870,459);ctx.strokeRect(45,440,870,51);
+ ctx.fillStyle='#7fb6af';ctx.textAlign='center';ctx.font='18px system-ui';ctx.fillText('字幕安全区',480,472);
+ for(const [x,y,w,h,col] of s.blocks||[]){ctx.fillStyle=col;ctx.fillRect(x*9.6,y*5.4,w*9.6,h*5.4)}
+ for(const [label,[a,b,c,d]] of Object.entries(s.lane||{})){
+  let x=a*9.6,y=b*5.4,u=c*9.6,v=d*5.4;
+  path(ctx,x,y,u,v);
+  const q=Math.min(1,p*1.35);
+  point(ctx,x+(u-x)*q,y+(v-y)*q,label,(data.colors||{})[label]||'#fee6b4',label.length>1?40:29);
+ }
+ for(const [label,pts] of Object.entries(s.tracks||{})){
+  let a=pts[0],b=pts.at(-1);
+  for(let k=1;k<pts.length;k++){
+   const l=pts[k-1],r=pts[k];path(ctx,l[1]*9.6,l[2]*5.4,r[1]*9.6,r[2]*5.4);
+   if(t>=l[0]&&t<=r[0]){a=l;b=r}
+  }
+  let q=Math.min(1,(t-a[0])/Math.max(.001,b[0]-a[0]));
+  if(t>=pts.at(-1)[0])q=1;
+  point(ctx,(a[1]+(b[1]-a[1])*q)*9.6,(a[2]+(b[2]-a[2])*q)*5.4,label,data.colors[label]||'#fcdf9e',32)
+ }
+ const j=s.speech.findIndex(([b,a,z])=>t>=a&&t<z);
+ $('caption').textContent=j<0||$('hide').checked?'':s.lines[j];
+ $('details').style.visibility=$('hide').checked?'hidden':'visible';
+ $('camera').textContent=s.camera+'　/　风险 '+s.risk;$('focus').textContent=s.focus;
+ const values=[['表演',s.action],['声音',s.sound],['对白',s.lines.join(' ')||'—'],['关键姿态',s.keys.join(' → ')],['落点',Object.entries(s.after).map(([k,v])=>k+' · '+v).join('，')],['备用',s.fallback]];
+ $('notes').replaceChildren(...values.map(([k,v])=>{let el=document.createElement('p'),b=document.createElement('small');b.textContent=k+'　';el.append(b,v);return el}))
+}
+function tick(now){seek.value=+seek.value+(now-last)/1000;last=now;draw();if(+seek.value>=+seek.max){anim=0;$('play').textContent='重播'}else anim=requestAnimationFrame(tick)}
+$('play').onclick=()=>{if(anim){cancelAnimationFrame(anim);anim=0;$('play').textContent='播放'}else{if(+seek.value>=+seek.max)seek.value=0;last=performance.now();anim=requestAnimationFrame(tick);$('play').textContent='暂停'}};
+$('next').onclick=()=>jump(idx+1);$('back').onclick=()=>jump(idx-1);$('hide').onchange=seek.oninput=draw;
+rows.forEach((s,i)=>{
+ seek.value=(s.start+s.end)/2;draw();const card=document.createElement('button'),pic=document.createElement('canvas');
+ pic.width=480;pic.height=270;pic.getContext('2d').drawImage($('stage'),0,0,480,270);
+ card.append(pic,(i+1)+' · '+s.start+'s　'+s.focus);
+ card.onclick=()=>{jump(i);$('unit').scrollIntoView({block:'start'})};$('grid').append(card)
+});jump(0)
+</script></html>
