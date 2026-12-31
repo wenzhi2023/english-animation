@@ -10,6 +10,8 @@ from creative import require_clear
 from stage import digest,step
 from timeline import build
 import album
+import craft
+from review import WEIGHTS
 import test_album
 from preflight import check_plan
 
@@ -72,9 +74,16 @@ class Integration(unittest.TestCase):
     setUp=test_album.AlbumTest.setUp
     state=test_album.AlbumTest.state
 
+    def test_legacy_production(self):
+        self.production(1)
+
     def test_new_production(self):
+        self.production(2)
+
+    def production(self,version):
         with patch.object(sys,'argv',['album',str(self.root),'EP1','--init','--mode','auto']):
             album.main()
+        self.progress.write_text(json.dumps(dict(self.state(),creative=version)))
         root=self.ep
         src=root/'s.json'
         src.write_text('one two three Count with me!')
@@ -99,6 +108,16 @@ class Integration(unittest.TestCase):
                 e['speechNeed']='找人帮忙'
                 b.update(actor='a',zh='数',en=['Count with me!','One, two, three!'][i])
             data['beats'].append(b)
+        if version==2:
+            data['beats'][-1]['end']=13
+            profile.update(resistance='水流',swapLoss='独自承担',turn=2)
+            for b in data['beats']:
+                b['flow']['visualCue']=b['action']
+            for r in dev['references']:
+                r.update(function='尝试',keep='前后反差',cost='省去解释')
+            dev.update(silentRead=dict(reviewer='cold',sha256=craft.action_hash(data),
+                goal='过桥',obstacle='桥高',result='桥落下',unclear=[]),
+                mix=dict(space='河边',movement='绳响',emotion='喘息',music='无',restraint='听水声'))
         for field,bad in [('ideas',ideas[:4]),('references',dev['references'][:1])]:
             src.write_text(json.dumps(dict(data,development=dict(dev,**{field:bad}))))
             with self.assertRaises(SystemExit):
@@ -111,7 +130,14 @@ class Integration(unittest.TestCase):
         (root/'frame.png').write_bytes(b'local-test')
         design.write_text(json.dumps([dict(frames=['frame.png'],camera=['中景']*3,
             sightline='看桥',contact='握绳',continuity='站稳',risk='看不清',fallback='放大',soundCue='响')]))
+        if version==2:
+            units=json.loads(design.read_text())
+            units[0]['acting']=[dict(eyes='绳子',landing=b['action'],response='后退') for b in data['beats']]
+            design.write_text(json.dumps(units))
         build(root,src,'shots',design)
+        if version==2:
+            self.assertEqual(json.loads((root/'shots/01.json').read_text())['local_only']['usable_seconds'],13)
+            self.assertIn('13–15秒，剪辑余量',(root/'shots/01.txt').read_text())
         step(root,'review',design,*(root/'shots').iterdir())
         step(root,'qc','证据')
         step(root,'authorize','1','1','test only')
@@ -149,6 +175,10 @@ class Integration(unittest.TestCase):
                 step(root,'review',raw,blind,compare)
             record['events']=fixture()
             bind()
+            if version==2:
+                record['events'][-1]['visible']=dict(before=9,hit=11,after=12,cause='拉绳',
+                    contact='碰岸',consequence='桥平',reaction='松手',clear=True)
+                bind()
             step(root,'review',raw,blind,compare)
             step(root,'qc','看片')
             self.assertEqual(self.state()['phase'],4)
@@ -172,8 +202,28 @@ class Integration(unittest.TestCase):
                     'hook acting comedy cause camera interaction sound ending'.split()}
             review.update(sha256=digest(film),beats=fixture())
             obs.write_text(json.dumps(review))
-            step(root,'review',film,clean,caption,report,obs,blind,compare)
-            step(root,'qc','复核')
+            files=[film,clean,caption,report,obs,blind,compare]
+            if version==2:
+                silent=folder/'无声初看.json'
+                silent.write_text(json.dumps(dict(dev['silentRead'],sha256=digest(clean),
+                    moments=[dict(at=12,action='放桥',result='桥面水平')])))
+                record['editorial']=dict(name='demo',sha256=digest(film),scores=dict.fromkeys(WEIGHTS,7),
+                    evidence=[[2,list(WEIGHTS),'手拉绳']],issues=[],next='保留')
+                record['mix']={k:dict(at=2,heard=k,purpose='注意绳子',clear=True)
+                               for k in ('space','movement','emotion','music','speech')}
+                bind()
+                report_data=json.loads(compare.read_text())
+                report_data.update(silent=digest(silent),lastAt=13,lastAction='松手',cutReason='动作结束',
+                    payoffs=[dict(beat=3,event=3,moment=1,matches=True)],
+                    benchmarks=[dict(name=k,refAt=1,at=3,observed='手抖',gap='表情小',decision='留全景',
+                                     cost='难看清',benefit='能看见桥',status='intentional') for k in '甲乙'])
+                compare.write_text(json.dumps(report_data))
+                with self.assertRaisesRegex(SystemExit,'无声初看'):
+                    step(root,'review',*files)
+                files.append(silent)
+            with patch('craft.quiet_intervals',return_value=[]):
+                step(root,'review',*files)
+                step(root,'qc','复核')
             with patch('opening.validate'):
                 step(root,'review',film,clean,caption)
                 with self.assertRaises(SystemExit):

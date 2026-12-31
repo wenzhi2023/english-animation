@@ -3,9 +3,9 @@
 新写、重写和剧本盲审先读[编剧室流程](writing/room.md)，从 10–15 个种子筛到五案、三案，再完成七遍专项改稿。仅写剧本时不初始化、不回退、不进入拍摄。
 
 
-新作第一阶段按[对照规范](benchmark.md)比较候选并预演，第四阶段封存初看后比较同类作品。评分仅供编辑决策。
+新作第一阶段按[对照规范](benchmark.md)比较候选并预演，第四阶段封存初看后比较同类作品。新版将关键项的主要障碍纳入返修条件，评分不代替审批。
 
-新建工程和明确回到第一阶段的 V4 工程使用 creative=1。精创、半自动和自动都检查。既有审批和原任务不转换，不为升级擅自 rewind。旧版只读回放用 narrative.py。不得把测试或回放当成历史审批。保留分段授权、原任务恢复、费用限制、用户定稿和媒体规则。
+新建工程和明确回到第一阶段的 V4 工程使用 creative=2，须同时执行[新版试读与终剪检查](craft.md)。creative=1 旧工程继续沿用本页原有字段。精创、半自动和自动都检查。既有审批和原任务不转换，不为升级擅自 rewind。旧版只读回放用 narrative.py。不得把测试或回放当成历史审批。保留分段授权、原任务恢复、费用限制、用户定稿和媒体规则。
 
 ## 从词句到系列
 
@@ -23,7 +23,7 @@ english-album 只交三列规划表。导演先核实年龄和允许类型。只
 - ideas 数组每项含 mechanism、want、obstacle、mistake、reversal、payoff、tradeoff。choice 精确指向一个 mechanism。
 - cast 以实际角色 ID 为键，每项含 want、habit、blindspot、prepare、surprise、repair。独角戏写环境阻力。
 - recent 以最近三集实际 EP 编号为键，各含 structure、ending、difference。references 数组每项含 name、at、end、mechanism、difference，时间用秒。结构和结尾同时重复必须重选。
-- 每个 beat 加 flow。按下节记录事件，action 和 end 从 beat 继承。对白拍补 speechNeed。问句写 challenge，紧跟 wait，再用确实改变状态并回答期待的揭晓。喜剧写 payoff。development.holds 对应下节长区间。
+- 每个 beat 加 flow。按下节记录事件，action 和 end 从 beat 继承。对白拍补 speechNeed。面向观众的互动问句写 challenge，紧跟 wait，再用确实改变状态并回答期待的揭晓。喜剧写 payoff。development.holds 对应下节长区间。
 
 用 timeline.py 建稿。第一阶段同时 review 故事 JSON 与生成的创作方案.md。若预拍验证失败，改剧本，不要靠导演文字解释漏洞。
 

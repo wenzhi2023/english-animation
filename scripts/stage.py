@@ -103,7 +103,7 @@ def step(folder,action,*args):
             if s.get('creative'):
                 from creative import review
                 review(Path(folder).resolve(),s,[resolve(folder,k,n==9) for k in pending])
-                event['creative']=1
+                event['creative']=s['creative']
             event.update(phase=s['phase'],action=action)
             if 'audit_pending' in s:
                 event['audited']=s.pop('audit_pending')
@@ -122,7 +122,7 @@ def step(folder,action,*args):
         if phase<=3:
             s.pop('authorization',None)
         if phase==1:
-            s['creative']=1
+            s['creative']=2
         if phase<=2:
             s['total']=0
     elif action=='rewind':

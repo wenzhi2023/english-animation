@@ -66,7 +66,7 @@ def validate(story, board):
                 notes.append(tag+'试读后核实语速')
         rows.append(dict(shot,start=start,lines=lines,before=before,after=state.copy()))
         start=end
-    require(start and start%15==0 and start==board['duration'] and prev==len(beats),'全片覆盖不完整')
+    require(start and start==board['duration'] and prev==len(beats),'全片覆盖不完整')
     require(spoken==[i for i,b in enumerate(beats,1) if b.get('en')],'漏句、重句或顺序改变')
     return rows,notes
 
@@ -101,7 +101,7 @@ def build(source, design, folder):
     (folder/'timing.json').write_text(json.dumps(timings,indent=2),encoding='utf8')
     if data['duration'] != timings[-1]['original_end']:
         notes.append('导演时长与剧本不同，仅供预演，送拍前须用新时轴重新审核。')
-    for offset in range(0,int(data['duration']),15):
+    for offset in range(0,math.ceil(data['duration']),15):
         group=[s for s in rows if offset<=s['start']<offset+15]
         parts.append(dict(start=offset, before=group[0]['before'], after=group[-1]['after'],
                           cues=[dict(start=s['start']-offset,end=s['end']-offset,
@@ -112,7 +112,7 @@ def build(source, design, folder):
                           beats=[s['beats'] for s in group]))
     (folder/'units.json').write_text(json.dumps(parts,ensure_ascii=False,indent=2),encoding='utf8')
     (folder/'index.html').write_text(template.replace('/*DATA*/',payload),encoding='utf8')
-    print(len(rows),'镜',data['duration']//15,'段',notes)
+    print(len(rows),'镜',math.ceil(data['duration']/15),'段',notes)
 
 
 def score(ballot):

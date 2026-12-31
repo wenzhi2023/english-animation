@@ -47,6 +47,13 @@ def inspect(events, duration, fragment=False):
             prior = minds.get(e['who'],{}).get(key)
             if prior != value:
                 flag(('认知冲突/' if prior is not None else '未经观察/')+key)
+        if e.get('question')=='discover':
+            words(e,'speaker unknown')
+            key=e['unknown']
+            if key not in facts:
+                flag('问题未关联已建立的事实/'+key)
+            elif minds.get(e['speaker'],{}).get(key)==facts[key]:
+                flag('提问者已知答案/'+key)
         delta = False
         for key, value in e.get('world',{}).items():
             check(key.strip().casefold() not in ('进展','状态','剧情','progress','state'), '请指明实体和属性')

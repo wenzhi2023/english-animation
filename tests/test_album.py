@@ -35,7 +35,7 @@ class AlbumTest(unittest.TestCase):
             album.main()
         # Reproduce pre-director V4 files for backwards compatibility tests.
         state=self.state()
-        self.assertEqual(state.pop('creative'),1)
+        self.assertEqual(state.pop('creative'),2)
         self.progress.write_text(json.dumps(state))
 
     def state(self):

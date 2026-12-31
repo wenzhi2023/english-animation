@@ -96,7 +96,7 @@ def main():
     if args.init:
         check(not project.exists(), '已有工程请续作，禁止覆盖')
         project.mkdir(parents=True)
-        state = dict(version=4, creative=1, mode=args.mode, phase=1, stage=1, part=1, total=0,
+        state = dict(version=4, creative=2, mode=args.mode, phase=1, stage=1, part=1, total=0,
                      pending={}, history=[], album=context)
         with progress.open('x') as f:
             json.dump(state, f, ensure_ascii=False, indent=2)

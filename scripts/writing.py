@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import math
 import random
 import re
 from pathlib import Path
@@ -21,8 +22,8 @@ def render(story, words, sentence):
     spoken = []
     for beat in story['beats']:
         end = beat['end']
-        if not start < end <= 15*(start//15+1):
-            raise ValueError('核对累计秒和分段')
+        if not math.isfinite(end) or not start < end:
+            raise ValueError('核对累计秒')
         en = beat.get('en','')
         actor = beat.get('actor','')
         if en and actor not in story['actors']:
@@ -31,7 +32,7 @@ def render(story, words, sentence):
         line = f"{actor} · {en} / {beat['zh']}" if en else '—'
         lines.append(f"|{start:g}–{end:g}|{beat['action']}|{line}|")
         start = end
-    if not start or start%15 or sentence not in spoken:
+    if not start or sentence not in spoken:
         raise ValueError('检查时长与指定句型')
     for word in words:
         if not re.search(r'(?<![a-z])'+re.escape(word)+r'(?![a-z])',' '.join(spoken),re.I):

@@ -1,10 +1,12 @@
 """Build review copy and segment plans from agent-authored story beats."""
 import argparse
 import json
+import math
 import os
 import re
 from pathlib import Path
 
+import craft
 from album import verify
 from direction import direction, validate_direction
 from dialogue import validate
@@ -55,11 +57,15 @@ def story(context, data):
             spoken.append(en)
         lines.append(f"| {start}–{end} | {beat['action']}{performance(beat)}{direction(beat)} | {names.get(actor,'—')} | {en} | {zh} |")
         start = end
-    check(start and start%15==0 and context['sentence'] in spoken, '核对分段总长与原句')
+    check(start and context['sentence'] in spoken, '核对分段总长与原句')
     for word in context['words']:
         check(re.search(r'(?<![a-z])'+re.escape(word)+r'(?![a-z])',' '.join(spoken),re.I),
               '对白缺少 '+word)
     return '\n'.join(lines+['',data['notes'],*notes,''])
+
+
+def padding(end, duration):
+    return f'{end}–{duration}秒，剪辑余量，保持末姿和自然呼吸，不增加动作、对白或新声源。'
 
 
 def shot_line(shot):
@@ -77,7 +83,9 @@ def build(root, source, dest, design=None):
     if state.get('creative'):
         from creative import develop, design_check
         if not design:
-            develop(root,data)
+            develop(root,data,state["creative"])
+    if state.get('creative')!=2:
+        check(data['beats'][-1]['end']%15==0,'旧版按整段拍摄')
     copy = story(context,data)
     out = (root/dest).resolve()
     check(out.is_relative_to(root) and not out.exists(), '请使用剧集内新版本目录')
@@ -92,7 +100,9 @@ def build(root, source, dest, design=None):
           any(k.endswith('.md') and resolve(root,k).read_text()==copy and digest(resolve(root,k))==v
               for k,v in previous.items()), '须使用同批审核的故事数据和创作方案')
     shots = json.loads(resolve(root,design).read_text())
-    check(len(shots)==data['beats'][-1]['end']//15, '分段数量错误')
+    if state.get('creative')==2:
+        craft.performance(data,shots)
+    check(len(shots)==math.ceil(data['beats'][-1]['end']/15), '分段数量错误')
     out.mkdir(parents=True)
     actors = data['actors']
     cast = context['cast']
@@ -120,25 +130,32 @@ def build(root, source, dest, design=None):
             local['previous_tail'] = tail
             labels.append(f'图{len(images)}为上段末帧，承接状态')
         lines = ['。'.join(labels)+'。','单画面，无文字，无字幕。参考录音只用于辨认音色，禁止播放参考录音或复读样音台词。仅念下列中文双引号内的英文，每处一次。无对白时闭嘴，仅保留环境声。仅说话者动嘴，逐词完整读出，保持道具和站位连续。']
+        if state.get('creative')==2:
+            lines[1]=lines[1].replace('仅保留环境声','保留环境、动作和自然呼吸声，不加旁白或配乐')
         if state.get('creative'):
             design_check(shot)
             local['story_sha256']=digest(src)
             lines.append(shot_line(shot))
         first = index
-        while start<offset+15:
+        while start<offset+15 and index<len(data['beats']):
             beat = data['beats'][index]
             check(index-first < len(shot['camera']), '缺少机位')
             camera = shot['camera'][index-first]
             voice = '无对白'
             if beat.get('actor'):
                 voice = cast[beat['actor']]['名字']+'说“'+beat['en']+'”'
-            lines.append(f"{start-offset}–{beat['end']-offset}秒，{camera}。{beat['action']}{performance(beat)}{direction(beat)}。{voice}")
+            acting = craft.acting_text(shot,index-first) if state.get('creative')==2 else ''
+            lines.append(f"{start-offset}–{beat['end']-offset}秒，{camera}。{beat['action']}{performance(beat)}{direction(beat)}{acting}。{voice}")
             start = beat['end']
             index += 1
         check(len(shot['camera'])==index-first,'请逐条安排机位')
+        duration=craft.segment_length(start-offset) if state.get('creative')==2 else 15
+        if start<offset+duration:
+            local['usable_seconds']=start-offset
+            lines.append(padding(start-offset,duration))
         prompt = out/f'{part:02}.txt'
         write(prompt,'\n'.join(lines)+'\n')
-        plan = dict(module='video',task_type='reference_to_video',duration=15,aspect_ratio='16:9',
+        plan = dict(module='video',task_type='reference_to_video',duration=duration,aspect_ratio='16:9',
                     generation_mode=shot.get('mode','fast'),reference_images=images,reference_audios=audio,
                     prompt_file=rel(prompt),local_only=local)
         config = out/f'{part:02}.json'
