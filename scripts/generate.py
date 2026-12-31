@@ -64,7 +64,8 @@ def execute(root, config, ids, action, cost, call):
     data = payload(root,plan,ids)
     signature = hashlib.sha256(json.dumps(data,sort_keys=True).encode()).hexdigest()
     jobs = state.setdefault('jobs',[])
-    job = next((j for j in jobs if j['part']==state['part']),None)
+    attempts = [j for j in jobs if j['part']==state['part']]
+    job = attempts[-1] if attempts else None
 
     def save():
         tmp = path.with_suffix('.job.tmp')
@@ -73,7 +74,21 @@ def execute(root, config, ids, action, cost, call):
 
     if action=='preview':
         return data
-    check(action in ('reserve','submit','status','download'), '未知操作')
+    check(action in ('reserve','retake','submit','status','download'), '未知操作')
+    if state.get('format',{}).get('id')=='situational' and action in ('reserve','retake','submit'):
+        seconds = sum(float(subprocess.check_output(['ffprobe','-v','error','-show_entries',
+                      'format=duration','-of','csv=p=0',str(root/name)]))
+                      for name in plan.get('reference_audios', []))
+        check(seconds<=15, '参考音频合计超过15秒，先截取完整短句并重新审核')
+    if action=='retake':
+        check(job and job.get('status')=='failed' and job['signature']!=signature,'仅允许已确认失败且修订参数的补拍')
+        check(len(attempts)==1 and job.get('attempted') and job.get('id') and
+              state.get('format',{}).get('id')=='situational' and
+              state['authorization']['limit']>=state['total']+1,
+              '请核对本段补拍授权')
+        remote=call('inspect','--task',job['id'])
+        check(remote.get('id')==job['id'] and remote.get('status')=='failed','未确认原任务失败')
+        action,job="reserve",None
     if not job:
         check(action=='reserve', '请先预留，禁止跳过')
         auth = state['authorization']
@@ -127,7 +142,7 @@ if __name__=='__main__':
     parser.add_argument('episode')
     parser.add_argument('config')
     parser.add_argument('ids', type=Path)
-    parser.add_argument('--action',choices=['preview','reserve','submit','status','download'],default='preview')
+    parser.add_argument('--action',choices=['preview','reserve','retake','submit','status','download'],default='preview')
     parser.add_argument('--cost',type=int)
     args=parser.parse_args()
     print(json.dumps(run(args.episode,args.config,json.loads(args.ids.read_text()),args.action,args.cost),

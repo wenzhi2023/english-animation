@@ -219,7 +219,7 @@ def review(root,state,paths):
         if state['creative']==2:
             craft.visible(record,fragment=True)
         check(len([p for p in paths if p.suffix=='.mp4'])==1, '逐段只审当前原片')
-        jobs=[j for j in state.get('jobs',[]) if j['part']==state['part']]
+        jobs=[j for j in state.get('jobs',[]) if j['part']==state['part'] and j.get('status')!='failed']
         check(len(jobs)==1 and jobs[0].get('file') and resolve(root,jobs[0]['file'])==movie,
               '请用当前任务下载的原片复核')
         return
