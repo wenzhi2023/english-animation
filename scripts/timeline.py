@@ -47,6 +47,8 @@ def story(context, data):
              '', focus, '',
              ' / '.join(f'{name}（{a}）' for a,name in names.items()), '', data['idea'], '',
              '| 秒 | 动作与声音 | 角色 | 英文 | 中文 |','|---|---|---|---|---|']
+    if 'format_report' in context:
+        lines[2:2] = [*context['format_report']['review'], '']
     start = 0
     spoken = []
     for beat in data['beats']:

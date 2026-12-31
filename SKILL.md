@@ -4,6 +4,10 @@ description: 制作与续作原创英语启蒙动画短剧。支持专辑五步�
 ---
 
 
+## 选择创作模式
+
+用户指定类型1、生活情境对话短剧或 english-animation-situational 时，先读同级 english-animation-situational/SKILL.md 和 [模式接入](references/formats.md)。续作以进度中已记录的模式为准。没有指定时沿用原有创作流程。类型只改变创作方法和专项检查，专辑类型、角色、授权与审批不变。
+
 V4 新作和明确从第一阶段重做的项目先读[无声试读、逐拍表演与终剪验收](references/craft.md)。creative=2 的新增字段与原有创作检查同时生效。先做独立动作试读，终剪把无声和有声观察分开。生成分段不限定成片长度。
 
 V4 新作先执行[创作比选、认知检查与独立看片](references/creative.md)。本技能负责系列、角色、表演、故事和选词。新集先选有趣的故事，再从 english-album 选适龄词汇和句型。以下基础格式需按新流程补齐，旧审批不回填。

@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from stage import check, digest
+import formats
 
 MODES = ('manual', 'semi', 'auto')
 PHASES = ('单集创作', '拍摄设计', '视频生成', '智能剪辑与修复', '成片验收与交付', '已定稿')
@@ -110,6 +111,9 @@ def story_context(root, state, data):
     else:
         event = next(e for e in reversed(state['history']) if e.get('phase') == 1)
         check(choice == event.get('language'), '词句与已审故事不一致')
+    if 'format' in state or 'format' in data:
+        report = formats.evaluate(state.get('format'), data)
+        return {**context, **choice, 'format_report': report}
     return {**context, **choice}
 
 
@@ -129,13 +133,32 @@ def main():
     parser.add_argument('album', type=Path)
     parser.add_argument('episode')
     parser.add_argument('--mode', choices=MODES, default='semi')
+    parser.add_argument('--format', choices=formats.SKILLS)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--draft', type=Path, help='只读校验类型草稿，不创建剧集')
     mode.add_argument('--init', action='store_true')
     mode.add_argument('--bank', action='store_true')
     args = parser.parse_args()
     context = read_album(args.album, args.episode)
     project = args.album.expanduser().resolve()/context['project']
     progress = project/'项目进度.json'
+    existing = json.loads(progress.read_text()) if progress.is_file() else {}
+    spec = existing.get('format')
+    if args.format:
+        selected, _ = formats.route(args.format)
+        check(not progress.exists() or selected == spec, '旧工程不可切换创作类型')
+        spec = selected
+    if args.draft:
+        check(spec and context.get('language_mode') == 'story', '草稿需要明确创作模式')
+        try:
+            data = json.loads(args.draft.read_text(encoding='utf-8-sig'))
+            check(set(data['actors']) <= context['cast'].keys() and data['scene'] in context['scenes']
+                  and data['type'] in context['types'], '角色、场景或专辑类型不符')
+            preview = story_context(project, dict(album=context, phase=1, format=spec), data)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            parser.error(f'请核对草稿路径、JSON 和必填字段：{exc}')
+        print(json.dumps(preview['format_report'], ensure_ascii=False, indent=2))
+        return
     if args.bank:
         print(json.dumps(resources(args.album, context), ensure_ascii=False, indent=2))
         return
@@ -144,9 +167,15 @@ def main():
         project.mkdir(parents=True)
         state = dict(version=4, creative=2, mode=args.mode, phase=1, stage=1, part=1, total=0,
                      pending={}, history=[], album=context)
+        if spec:
+            state['format'] = spec
         with progress.open('x') as f:
             json.dump(state, f, ensure_ascii=False, indent=2)
     existing = json.loads(progress.read_text()) if progress.is_file() else {}
+    if spec:
+        selected, folder = formats.route(spec['id'])
+        check(spec == selected, '请核对已选创作模式版本')
+        context = dict(context, format=spec, skill=folder.name+'/SKILL.md')
     print(json.dumps(dict(context=context, version=existing.get('version',3) if existing else None,
                           mode=existing.get('mode'), phase=existing.get('phase'), stage=existing.get('stage')),
                      ensure_ascii=False, indent=2))
