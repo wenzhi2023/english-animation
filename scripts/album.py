@@ -3,6 +3,8 @@ import argparse
 import csv
 import json
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 from stage import check, digest
@@ -38,18 +40,6 @@ def read_album(folder, episode):
     for name in guides:
         check((root.parent / name).is_file(), f'缺少 {name}')
 
-    with (root / asset('剧集规划.tsv')).open(encoding='utf-8-sig', newline='') as f:
-        table = csv.reader(f, delimiter='\t')
-        check(next(table, []) == ['集数','核心词汇','核心句型'], '规划表头错误')
-        rows = list(table)
-    check(len(rows) >= number and all(len(row)==3 and row[0]==f'EP{i:03d}'
-          for i,row in enumerate(rows,1)), '集号缺失、重复或不连续')
-    _, words, sentence = rows[number-1]
-    targets = [w.strip() for w in words.split(',')]
-    check(all(targets) and len(set(w.casefold() for w in targets)) >= 3 and
-          re.search(r'[a-zA-Z]', sentence) and sentence.strip().endswith(('.', '?', '!')),
-          '请核对三个不同核心词和完整句型')
-
     cast = {}
     for c in json.loads((root / asset('角色库/角色.json')).read_text()):
         if c.get('形象状态') != '已确认' or c.get('声音状态') != '已确认':
@@ -66,10 +56,61 @@ def read_album(folder, episode):
     check(len(matches)<=1, '同一集存在多个工程，先核对')
     project = matches[0] if matches else base/ep
     check(project.resolve()==project and (not project.exists() or project.is_dir()), '工程路径异常')
+    progress = project/'项目进度.json'
+    existing = json.loads(progress.read_text()) if progress.is_file() else {}
+    language = dict(language_mode='story')
+    if existing.get('version') == 4 and 'language_mode' not in existing['album']:
+        # Preserve the old stage verification contract only for pre-existing projects.
+        with (root / asset('剧集规划.tsv')).open(encoding='utf-8-sig', newline='') as f:
+            table = csv.reader(f, delimiter='\t')
+            check(next(table, []) == ['集数','核心词汇','核心句型'], '规划表头错误')
+            rows = list(table)
+        check(len(rows) >= number and all(len(row)==3 and row[0]==f'EP{i:03d}'
+              for i,row in enumerate(rows,1)), '集号缺失、重复或不连续')
+        _, words, sentence = rows[number-1]
+        targets = [w.strip() for w in words.split(',')]
+        check(all(targets) and len(set(w.casefold() for w in targets)) >= 3 and
+              re.search(r'[a-zA-Z]', sentence) and sentence.strip().endswith(('.', '?', '!')),
+              '请核对三个不同核心词和完整句型')
+        language = dict(words=targets, sentence=sentence)
     return dict(album=root.name, episode=ep, project=project.relative_to(root).as_posix(),
-                age=age[0], level=level[0], types=types, guides=guides, words=targets,
-                sentence=sentence, cast=cast, scenes=scenes, world=world,
+                age=age[0], level=level[0], types=types, guides=guides, **language,
+                cast=cast, scenes=scenes, world=world,
                 settings_sha256=digest(root/settings), cast_sha256=digest(root/'角色库/角色.json'))
+
+
+def resources(folder, context):
+    tool = Path(__file__).resolve().parents[2]/'english-album/scripts/album.py'
+    check(tool.is_file(), '请在技能同级安装 english-album')
+    cmd = [sys.executable, '-B', str(tool), 'source', str(int(context['level'][1])+2),
+           '--root', str(Path(folder).resolve().parent), '--album', context['album'], '--bank']
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    check(result.returncode == 0, result.stderr.strip() or '请核对 english-album 版本')
+    return json.loads(result.stdout)
+
+
+def story_context(root, state, data):
+    context = state['album']
+    if context.get('language_mode') != 'story':
+        return context
+    choice = data.get('language')
+    check(isinstance(choice, dict) and set(choice) == {'words','frame','sentence'},
+          '先选故事，再填写 language 的 words、frame、sentence')
+    words = choice['words']
+    check(isinstance(words, list) and words and
+          all(isinstance(w, str) and w.strip() == w and w for w in words) and
+          len(set(w.casefold() for w in words)) == len(words), '请选至少一个不重复的词条')
+    line = choice['sentence']
+    check(isinstance(line, str) and re.search('[a-zA-Z]', line) and len(line.splitlines()) == 1
+          and line.strip() == line, '请填写角色实际说出的英语')
+    if state['phase'] == 1:
+        bank = resources(root.parent.parent, context)
+        check(isinstance(choice['frame'], str) and choice['frame'] in bank['frames'], '请选本级句型编号')
+        check(all(w.casefold() in bank['words'] for w in words), '核心词须来自本级或前级，辅助对白可用库外词')
+    else:
+        event = next(e for e in reversed(state['history']) if e.get('phase') == 1)
+        check(choice == event.get('language'), '词句与已审故事不一致')
+    return {**context, **choice}
 
 
 def gate(state):
@@ -88,11 +129,16 @@ def main():
     parser.add_argument('album', type=Path)
     parser.add_argument('episode')
     parser.add_argument('--mode', choices=MODES, default='semi')
-    parser.add_argument('--init', action='store_true')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--init', action='store_true')
+    mode.add_argument('--bank', action='store_true')
     args = parser.parse_args()
     context = read_album(args.album, args.episode)
     project = args.album.expanduser().resolve()/context['project']
     progress = project/'项目进度.json'
+    if args.bank:
+        print(json.dumps(resources(args.album, context), ensure_ascii=False, indent=2))
+        return
     if args.init:
         check(not project.exists(), '已有工程请续作，禁止覆盖')
         project.mkdir(parents=True)
@@ -141,7 +187,9 @@ def audit_files(paths, state):
 def review_v4(root, state, paths):
     phase = state['phase']
     check(all(p.stat().st_size for p in paths), '成果为空')
-    if phase == 1:
+    if phase == 1 and state['album'].get('language_mode') == 'story':
+        check(state.get('creative') == 2, '新作须通过故事与对白检查')
+    elif phase == 1:
         text = '\n'.join(p.read_text() for p in paths if p.suffix in ('.md','.txt'))
         context = state['album']
         check(context['sentence'] in text and all(

@@ -102,7 +102,9 @@ def step(folder,action,*args):
         if v4:
             if s.get('creative'):
                 from creative import review
-                review(Path(folder).resolve(),s,[resolve(folder,k,n==9) for k in pending])
+                selection = review(Path(folder).resolve(),s,[resolve(folder,k,n==9) for k in pending])
+                if s['phase'] == 1 and selection:
+                    event['language'] = selection
                 event['creative']=s['creative']
             event.update(phase=s['phase'],action=action)
             if 'audit_pending' in s:

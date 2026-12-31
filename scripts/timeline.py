@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 
 import craft
-from album import verify
+from album import verify, story_context
 from direction import direction, validate_direction
 from dialogue import validate
 from preflight import check_plan
@@ -39,9 +39,12 @@ def story(context, data):
           and set(actors) <= context['cast'].keys(), '核对本集演员')
     check(data['scene'] in context['scenes'] and data['type'] in context['types'], '场景或类型不属于专辑')
     names = {a:context['cast'][a]['名字'] for a in actors}
+    focus = '、'.join(context['words'])+' · '+context['sentence']
+    if context.get('language_mode') == 'story':
+        focus = context['frame'] + ' · ' + focus
     lines = [f"# {context['episode']} · {data['title']}", '',
              f"{context['age']} · {context['level']} · {data['type']} · {Path(data['scene']).stem}",
-             '', '、'.join(context['words'])+' · '+context['sentence'], '',
+             '', focus, '',
              ' / '.join(f'{name}（{a}）' for a,name in names.items()), '', data['idea'], '',
              '| 秒 | 动作与声音 | 角色 | 英文 | 中文 |','|---|---|---|---|---|']
     start = 0
@@ -79,7 +82,7 @@ def build(root, source, dest, design=None):
     verify(root,state)
     src = resolve(root,source)
     data = json.loads(src.read_text())
-    context = state['album']
+    context = story_context(root, state, data)
     if state.get('creative'):
         from creative import develop, design_check
         if not design:

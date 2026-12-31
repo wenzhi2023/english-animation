@@ -1,4 +1,4 @@
 interface:
   display_name: "英语动画导演"
-  short_description: "按专辑词句制作英语动画，支持五步审核流程与旧版续作"
-  default_prompt: "使用 $english-animation 核对专辑、集号和现有进度，按相应审核模式制作。"
+  short_description: "先构思故事再选适龄词句，支持五步审核流程与旧版续作"
+  default_prompt: "使用 $english-animation 核对专辑、集号和现有进度，新集先选故事再查库选词，按相应审核模式制作。"

@@ -151,8 +151,11 @@ def review(root,state,paths):
         if state['creative']==1:
             check(data['beats'][-1]['end']%15==0,'旧版按整段拍摄')
         develop(root,data,state["creative"])
-        text=story(state['album'],data)
+        from album import story_context
+        text=story(story_context(root,state,data),data)
         check(any(p.suffix=='.md' and p.read_text()==text for p in paths),'须送审相同故事生成的方案')
+        if state['album'].get('language_mode') == 'story':
+            return data['language']
         return
     if phase==2:
         plans=[load(p) for p in paths if p.suffix=='.json']

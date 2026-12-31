@@ -28,6 +28,17 @@ class Writing(unittest.TestCase):
             with self.assertRaises(ValueError):
                 w.render(w.read(paths[0]),['runner'],'Run!')
 
+    def test_silent_first(self):
+        with tempfile.TemporaryDirectory() as d:
+            paths = [Path(d)/str(i) for i in range(2)]
+            for i,p in enumerate(paths):
+                p.write_text(w.json.dumps(dict(beats=[dict(end=3,action=str(i))])))
+            w.pack(paths,Path(d)/'silent',dict(audience='4',cast='a'))
+            for p,word in zip(paths,['Run','Stop']):
+                p.write_text(w.json.dumps(dict(actors=['a'],language=dict(words=[word],sentence=word+'!'),
+                    beats=[dict(end=3,actor='a',action=word,en=word+'!',zh='动作')])))
+            w.pack(paths,Path(d)/'spoken',dict(audience='4',cast='a'))
+
     def test_numbers(self):
         self.assertEqual(w.total(w.WEIGHTS),100)
         with self.assertRaises(ValueError):

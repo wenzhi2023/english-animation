@@ -83,7 +83,16 @@ class Integration(unittest.TestCase):
     def production(self,version):
         with patch.object(sys,'argv',['album',str(self.root),'EP1','--init','--mode','auto']):
             album.main()
-        self.progress.write_text(json.dumps(dict(self.state(),creative=version)))
+        state = self.state()
+        if version == 1:
+            state['album'].pop('language_mode')
+            state['album'].update(words=['one','two','three'], sentence='Count with me!')
+        else:
+            self.plan.unlink()
+            bank = patch.object(album, 'resources', return_value=dict(words=['one'], frames={'L1-36':[]}))
+            bank.start()
+            self.addCleanup(bank.stop)
+        self.progress.write_text(json.dumps(dict(state,creative=version)))
         root=self.ep
         src=root/'s.json'
         src.write_text('one two three Count with me!')
@@ -109,6 +118,7 @@ class Integration(unittest.TestCase):
                 b.update(actor='a',zh='数',en=['Count with me!','One, two, three!'][i])
             data['beats'].append(b)
         if version==2:
+            data['language']=dict(words=['one'],frame='L1-36',sentence='Count with me!')
             data['beats'][-1]['end']=13
             profile.update(resistance='水流',swapLoss='独自承担',turn=2)
             for b in data['beats']:
@@ -126,6 +136,8 @@ class Integration(unittest.TestCase):
         build(root,src,'draft')
         step(root,'review',src,root/'draft/创作方案.md')
         step(root,'qc','证据')
+        if version == 2:
+            self.assertEqual(self.state()['history'][-1]['language'],data['language'])
         design=root/'design.json'
         (root/'frame.png').write_bytes(b'local-test')
         design.write_text(json.dumps([dict(frames=['frame.png'],camera=['中景']*3,

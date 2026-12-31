@@ -36,6 +36,8 @@ class AlbumTest(unittest.TestCase):
         # Reproduce pre-director V4 files for backwards compatibility tests.
         state=self.state()
         self.assertEqual(state.pop('creative'),2)
+        self.assertEqual(state['album'].pop('language_mode'), 'story')
+        state['album'].update(words=['one','two','three'], sentence='Count with me!')
         self.progress.write_text(json.dumps(state))
 
     def state(self):
@@ -48,6 +50,23 @@ class AlbumTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.init('semi')
         self.assertFalse(self.ep.exists())
+
+    def test_story_first(self):
+        context = album.read_album(self.root, 'EP1')
+        self.assertNotIn('words', context)
+        self.plan.unlink()
+        self.assertEqual(context, album.read_album(self.root, 'EP1'))
+        self.assertNotIn('sentence', album.read_album(self.root, 'EP100'))
+        with patch.object(sys, 'argv', ['album',str(self.root),'EP1','--init']):
+            album.main()
+        state = self.state()
+        choice = dict(words=['one'], frame='L1-36', sentence='Count with me!')
+        with patch.object(album, 'resources', return_value=dict(words=['one'], frames={'L1-36':[]})):
+            for bad in [None, dict(choice, words=[]), dict(choice, words=['two']),
+                        dict(choice, frame='L2-01'), dict(choice, words=['one','ONE'])]:
+                with self.assertRaises(SystemExit):
+                    album.story_context(self.ep,state,dict(language=bad))
+            self.assertEqual(album.story_context(self.ep,state,dict(language=choice))['words'], ['one'])
 
     def test_changes(self):
         self.init('semi')

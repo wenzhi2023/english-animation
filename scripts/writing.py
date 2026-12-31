@@ -32,7 +32,7 @@ def render(story, words, sentence):
         line = f"{actor} · {en} / {beat['zh']}" if en else '—'
         lines.append(f"|{start:g}–{end:g}|{beat['action']}|{line}|")
         start = end
-    if not start or sentence not in spoken:
+    if not start or (sentence is not None and sentence not in spoken):
         raise ValueError('检查时长与指定句型')
     for word in words:
         if not re.search(r'(?<![a-z])'+re.escape(word)+r'(?![a-z])',' '.join(spoken),re.I):
@@ -41,7 +41,11 @@ def render(story, words, sentence):
 
 
 def pack(paths, out, brief):
-    texts = [render(read(p), brief['words'], brief['sentence']) for p in paths]
+    texts = []
+    for p in paths:
+        draft = read(p)
+        language = draft.get('language', brief)
+        texts.append(render(draft, language.get('words', []), language.get('sentence')))
     if len(set(texts)) != len(paths) or len(paths)<2:
         raise ValueError('需至少两份不同的剧本')
     order = list(range(len(paths)))
@@ -55,7 +59,7 @@ def pack(paths, out, brief):
         (public/(name+'.md')).write_text(texts[i],encoding='utf8')
         key[name] = dict(input=i+1, sha256=hashlib.sha256(paths[i].read_bytes()).hexdigest())
     (out/'key.json').write_text(json.dumps(key,indent=2),encoding='utf8')
-    prompt = f"""{brief['audience']}。{brief['cast']}。核心词 {', '.join(brief['words'])}，指定句 {brief['sentence']}
+    prompt = f"""{brief['audience']}。{brief['cast']}。逐稿判断对白是否自然、适龄，能否从动作理解。
 逐稿独立读完再比较。只按纸面可见动作评估，忽略篇幅、排版与版本猜测。各项按满分直接给整数分。
 {RUBRIC}。达到基本可懂给六成，明确有效给八成，出色且有具体依据才给九成以上。
 每稿列两处带时间的证据、最弱五秒及删去的代价、制作难度 A 至 D。难度单列。最后选优或平票，说明多用时间换来了什么。
