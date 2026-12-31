@@ -33,3 +33,12 @@ class Router(unittest.TestCase):
         self.assertEqual(self.run_cli()['context']['format']['id'],'situational')
         with self.assertRaises(SystemExit):
             formats.evaluate({'id':'situational','version':1}, {})
+
+    def test_pair_scope(self):
+        pair = dict(guide='a', learner='b')
+        (self.root/'固定搭档.json').write_text(json.dumps(dict(situational=pair)))
+        self.assertIsNone(album.fixed_roles(self.root,None,{}))
+        spec = dict(id='situational')
+        self.assertEqual(album.fixed_roles(self.root,spec,dict(a={},b={})),pair)
+        with self.assertRaises(SystemExit):
+            album.fixed_roles(self.root,spec,dict(a={}))

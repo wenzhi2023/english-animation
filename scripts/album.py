@@ -90,10 +90,31 @@ def resources(folder, context):
     return json.loads(result.stdout)
 
 
+def fixed_roles(folder, spec, cast):
+    path = Path(folder).expanduser() / '固定搭档.json'
+    if not spec or not path.exists():
+        return None
+    config = json.loads(path.read_text(encoding='utf-8-sig'))
+    check(isinstance(config, dict), '固定搭档须按模式配置')
+    if spec['id'] not in config:
+        return None
+    pair = config[spec['id']]
+    check(isinstance(pair, dict) and set(pair) == {'guide','learner'} and
+          all(isinstance(a, str) and a in cast for a in pair.values()) and
+          len(set(pair.values())) == 2, '固定搭档须为两位不同的已确认演员')
+    return pair
+
+
 def story_context(root, state, data):
     context = state['album']
     if context.get('language_mode') != 'story':
         return context
+    pair = state.get('fixed_roles')
+    if pair:
+        teaching = data.get('situation', {}).get('teaching', {})
+        check(sorted(data.get('actors', [])) == sorted(pair.values()) and
+              all(teaching.get(key) == value for key, value in pair.items()),
+              f"固定搭档不符：引导者 {pair['guide']}，探索者 {pair['learner']}")
     choice = data.get('language')
     check(isinstance(choice, dict) and set(choice) == {'words','frame','sentence'},
           '先选故事，再填写 language 的 words、frame、sentence')
@@ -148,13 +169,15 @@ def main():
         selected, _ = formats.route(args.format)
         check(not progress.exists() or selected == spec, '旧工程不可切换创作类型')
         spec = selected
+    pair = (existing.get('fixed_roles') if progress.exists()
+            else fixed_roles(args.album, spec, context['cast']))
     if args.draft:
         check(spec and context.get('language_mode') == 'story', '草稿需要明确创作模式')
         try:
             data = json.loads(args.draft.read_text(encoding='utf-8-sig'))
             check(set(data['actors']) <= context['cast'].keys() and data['scene'] in context['scenes']
                   and data['type'] in context['types'], '角色、场景或专辑类型不符')
-            preview = story_context(project, dict(album=context, phase=1, format=spec), data)
+            preview = story_context(project, dict(album=context, phase=1, format=spec, fixed_roles=pair), data)
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
             parser.error(f'请核对草稿路径、JSON 和必填字段：{exc}')
         print(json.dumps(preview['format_report'], ensure_ascii=False, indent=2))
@@ -169,6 +192,8 @@ def main():
                      pending={}, history=[], album=context)
         if spec:
             state['format'] = spec
+            if pair:
+                state['fixed_roles'] = pair
         with progress.open('x') as f:
             json.dump(state, f, ensure_ascii=False, indent=2)
     existing = json.loads(progress.read_text()) if progress.is_file() else {}
@@ -176,6 +201,8 @@ def main():
         selected, folder = formats.route(spec['id'])
         check(spec == selected, '请核对已选创作模式版本')
         context = dict(context, format=spec, skill=folder.name+'/SKILL.md')
+        if pair:
+            context['fixed_roles'] = pair
     print(json.dumps(dict(context=context, version=existing.get('version',3) if existing else None,
                           mode=existing.get('mode'), phase=existing.get('phase'), stage=existing.get('stage')),
                      ensure_ascii=False, indent=2))
