@@ -1,6 +1,7 @@
 """Versioned production checks. Observations are made by a reviewer, not inferred here."""
 import json
 import math
+import subprocess
 from pathlib import Path
 
 import craft
@@ -218,10 +219,17 @@ def review(root,state,paths):
     if phase==3:
         if state['creative']==2:
             craft.visible(record,fragment=True)
-        check(len([p for p in paths if p.suffix=='.mp4'])==1, '逐段只审当前原片')
         jobs=[j for j in state.get('jobs',[]) if j['part']==state['part'] and j.get('status')!='failed']
-        check(len(jobs)==1 and jobs[0].get('file') and resolve(root,jobs[0]['file'])==movie,
-              '请用当前任务下载的原片复核')
+        check(len(jobs)==1 and jobs[0].get('file'),'缺少本段任务原片')
+        raw=resolve(root,jobs[0]['file'])
+        movies=[p for p in paths if p.suffix=='.mp4']
+        check(len(movies)==len({movie,raw}) and set(movies)=={movie,raw},'请同时提供当前任务原片与实际复核版')
+        if movie!=raw:
+            check(comparison.get('raw')==digest(raw),'修音对照须注明原片摘要')
+            def frames(path):
+                return subprocess.check_output(['ffmpeg','-v','error','-xerror','-i',str(path),
+                    '-map','0:v:0','-f','framehash','-'])
+            check(frames(movie)==frames(raw),'分段修音不能改动画面或时轴')
         return
     from direction import audit
     report=load(one((p for p in paths if p.name=='成片检查.json'),'成片检查.json'))
