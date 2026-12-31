@@ -106,6 +106,11 @@ def step(folder,action,*args):
                 if s['phase'] == 1 and selection:
                     event['language'] = selection
                 event['creative']=s['creative']
+            if s['phase']==1 and s.get('format',{}).get('id')=='situational':
+                # The review copy is local. Retain its hash without making it a production input.
+                for key in list(pending):
+                    if key.lower().endswith('.mp4'):
+                        event['preview'] = {key: pending.pop(key)}
             event.update(phase=s['phase'],action=action)
             if 'audit_pending' in s:
                 event['audited']=s.pop('audit_pending')

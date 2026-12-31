@@ -42,3 +42,10 @@ class Router(unittest.TestCase):
         self.assertEqual(album.fixed_roles(self.root,spec,dict(a={},b={})),pair)
         with self.assertRaises(SystemExit):
             album.fixed_roles(self.root,spec,dict(a={}))
+
+    def test_motion_preview_scope(self):
+        self.assertIsNone(formats.check_preview(None,None,[]))
+        self.assertIsNone(formats.check_preview({'id':'other'},None,[]))
+        for paths in ([],[album.Path('a.mp4'),album.Path('b.mp4')]):
+            with self.assertRaisesRegex(SystemExit,'动作预演'):
+                formats.check_preview({'id':'situational'},None,paths)

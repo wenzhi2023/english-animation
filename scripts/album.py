@@ -243,6 +243,9 @@ def audit_files(paths, state):
 def review_v4(root, state, paths):
     phase = state['phase']
     check(all(p.stat().st_size for p in paths), '成果为空')
+    if phase == 1 and state.get('format', {}).get('id') == 'situational':
+        from creative import source
+        formats.check_preview(state['format'], source(paths), paths)
     if phase == 1 and state['album'].get('language_mode') == 'story':
         check(state.get('creative') == 2, '新作须通过故事与对白检查')
     elif phase == 1:
