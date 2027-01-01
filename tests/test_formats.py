@@ -73,3 +73,25 @@ class Router(unittest.TestCase):
             self.assertEqual(jobs[1]['id'],'newid')
             with self.assertRaises(SystemExit):
                 execute(self.ep,'task.json',{},'retake',1,call)
+
+    def test_explicit_voice_restart(self):
+        from stage import step
+        self.run_cli('--init')
+        state=json.loads(self.progress.read_text())
+        state.update(stage=8,phase=3,authorization=dict(limit=2),jobs=[dict(status='queued')])
+        self.progress.write_text(json.dumps(state))
+        with self.assertRaises(SystemExit):
+            step(self.ep,'restart-voices','restart')
+        cast=self.root/'角色库/角色.json'
+        cast.write_text(cast.read_text()+'\n')
+        with self.assertRaises(SystemExit):
+            step(self.ep,'restart-voices','restart')
+        state['jobs'][0]['status']='completed'
+        self.progress.write_text(json.dumps(state))
+        step(self.ep,'restart-voices','restart')
+        fresh=json.loads(self.progress.read_text())
+        self.assertEqual(fresh['phase'],2)
+        self.assertNotIn('jobs',fresh)
+        self.assertNotIn('authorization',fresh)
+        self.assertEqual(fresh['history'][-1]['retired_jobs'],state['jobs'])
+        album.verify(self.ep,fresh)

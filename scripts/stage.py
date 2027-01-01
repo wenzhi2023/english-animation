@@ -34,6 +34,22 @@ def step(folder,action,*args):
     v4 = s.get('version') == 4
     if v4:
         import album
+        if action=='restart-voices':
+            check(len(args)==1 and args[0].strip() and s['phase'] in (2,3,4,5)
+                  and s.get('creative')==2, '换声重拍需用户原话及已审故事')
+            current = album.read_album(p.parent.resolve().parent.parent, s['album']['episode'])
+            previous = s['album']
+            check(current != previous and {**previous, 'cast_sha256':current['cast_sha256']}==current,
+                  '须单独核对角色资料变化，其他专辑变化请另审')
+            check(all(j.get('status') in ('completed','failed','deleted','expired')
+                      for j in s.get('jobs',[])), '旧任务未结束，先查原编号')
+            s['history'].append(dict(restart_voices=args[0], old_cast=previous['cast_sha256'],
+                new_cast=current['cast_sha256'], retired_jobs=s.pop('jobs',[]),
+                retired_pending=s['pending'], previous=s['phase'],
+                time=datetime.datetime.now().astimezone().isoformat()))
+            s.pop('authorization',None)
+            s.pop('audit_pending',None)
+            s.update(album=current, phase=2, stage=7, part=1, total=0, pending={})
         if action=='status':
             s.update(phase_name=album.PHASES[s['phase']-1], gate=album.gate(s))
         else:
@@ -41,7 +57,9 @@ def step(folder,action,*args):
     if action=='status':
         print(json.dumps(s,ensure_ascii=False,indent=2))
         return
-    if v4 and action=='authorize':
+    if v4 and action=='restart-voices':
+        pass
+    elif v4 and action=='authorize':
         check(s['phase']==3 and len(args)==3 and args[0].isascii() and args[0].isdecimal()
               and int(args[0])>=s['total'] and args[1].isascii() and args[1].isdecimal() and int(args[1])>0 and all(a.strip() for a in args),
               '请提供本集任务次数上限、费用上限及用户授权原话')
