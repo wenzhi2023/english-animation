@@ -13,6 +13,28 @@ from takes import authorization, check_capacity, review_source
 
 
 class Takes(unittest.TestCase):
+    @patch('album.verify')
+    def test_edition_requires_new_design_and_preserves_previous(self, verify):
+        from stage import step
+        old = dict(phase=2, files={'v1/01.txt':'abc'})
+        story = dict(phase=1, action='approve', reply='新版重新计次')
+        design = dict(phase=2, action='qc', files={'v2/01.txt':'abc'})
+        self.state.update(mode='semi', phase=3,stage=8,history=[old,story,design])
+        self.state.pop('authorization')
+        self.progress.write_text(json.dumps(self.state))
+        with self.assertRaises(SystemExit):
+            step(self.root,'new-edition',story['reply'])
+        design['files']['v2/01.txt']='def'
+        self.progress.write_text(json.dumps(self.state))
+        with self.assertRaises(SystemExit):
+            step(self.root,'new-edition','unconfirmed')
+        step(self.root,'new-edition',story['reply'])
+        result=json.loads(self.progress.read_text())
+        self.assertEqual(result['history'][-1]['previous_edition_jobs'],[self.job])
+        self.assertEqual(result['authorization']['limit'],4)
+        with self.assertRaises(SystemExit):
+            step(self.root,'new-edition',story['reply'])
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

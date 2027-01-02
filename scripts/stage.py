@@ -58,6 +58,26 @@ def step(folder,action,*args):
         return
     if action=='restart-voices':
         pass
+    elif action=='new-edition':
+        from takes import authorization
+        h=s['history']
+        check(len(args)==1 and args[0].strip() and s['phase']==3 and s['part']==1
+              and not s.get('authorization') and not s.get('pending')
+              and len(h)>=3 and s.get('jobs') and h[-1].get('phase')==2 and h[-2].get('phase')==1
+              and h[-2].get('action')=='approve' and args[0] in h[-2]['reply'] and h[-1].get('action') in ('approve','qc'),
+              '新版须有明确重新计次授权、用户确认的新故事和通过审核的新设计')
+        check(all(j.get('id') and j.get('status') in ('completed','failed','expired','deleted')
+                  for j in s['jobs']), '旧任务未结束，先查原编号')
+        def designs(event):
+            return {v for k,v in event.get('files',{}).items() if k.endswith('.txt')}
+        current=designs(h[-1])
+        check(current and any(e.get('phase')==2 for e in h[:-2]) and
+              all(not current.intersection(designs(e)) for e in h[:-2] if e.get('phase')==2),
+              '不得对已拍摄的相同分段重新计次')
+        auth=authorization(s['total'],2*s['total'],args[0])
+        h.append(dict(previous_edition_jobs=s.pop('jobs'), new_edition=args[0],
+                      authorization=auth,time=datetime.datetime.now().astimezone().isoformat()))
+        s['authorization']=auth
     elif action=='authorize':
         from takes import authorization
         check(s['phase']==3 and len(args)==3, '请提供 auto 或更低次数上限、费用上限和授权依据')
