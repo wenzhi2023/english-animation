@@ -1,6 +1,5 @@
 """Read one album without changing the installed skill's project settings."""
 import argparse
-import csv
 import json
 import re
 import subprocess
@@ -57,25 +56,8 @@ def read_album(folder, episode):
     check(len(matches)<=1, '同一集存在多个工程，先核对')
     project = matches[0] if matches else base/ep
     check(project.resolve()==project and (not project.exists() or project.is_dir()), '工程路径异常')
-    progress = project/'项目进度.json'
-    existing = json.loads(progress.read_text()) if progress.is_file() else {}
-    language = dict(language_mode='story')
-    if existing.get('version') == 4 and 'language_mode' not in existing['album']:
-        # Preserve the old stage verification contract only for pre-existing projects.
-        with (root / asset('剧集规划.tsv')).open(encoding='utf-8-sig', newline='') as f:
-            table = csv.reader(f, delimiter='\t')
-            check(next(table, []) == ['集数','核心词汇','核心句型'], '规划表头错误')
-            rows = list(table)
-        check(len(rows) >= number and all(len(row)==3 and row[0]==f'EP{i:03d}'
-              for i,row in enumerate(rows,1)), '集号缺失、重复或不连续')
-        _, words, sentence = rows[number-1]
-        targets = [w.strip() for w in words.split(',')]
-        check(all(targets) and len(set(w.casefold() for w in targets)) >= 3 and
-              re.search(r'[a-zA-Z]', sentence) and sentence.strip().endswith(('.', '?', '!')),
-              '请核对三个不同核心词和完整句型')
-        language = dict(words=targets, sentence=sentence)
     return dict(album=root.name, episode=ep, project=project.relative_to(root).as_posix(),
-                age=age[0], level=level[0], types=types, guides=guides, **language,
+                age=age[0], level=level[0], types=types, guides=guides, language_mode='story',
                 cast=cast, scenes=scenes, world=world,
                 settings_sha256=digest(root/settings), cast_sha256=digest(root/'角色库/角色.json'))
 
@@ -92,8 +74,6 @@ def resources(folder, context):
 
 def story_context(root, state, data):
     context = state['album']
-    if context.get('language_mode') != 'story':
-        return context
     pair = state.get('fixed_roles')
     choice = data.get('language')
     check(isinstance(choice, dict) and set(choice) == {'words','frame','sentence'},
@@ -144,7 +124,7 @@ def main():
     project = args.album.expanduser().resolve()/context['project']
     progress = project/'项目进度.json'
     existing = json.loads(progress.read_text()) if progress.is_file() else {}
-    check(existing.get('version') != 'workflow-1', '自定义流程请使用对应类型入口')
+    check(not progress.exists() or existing.get('version')==4, '此入口仅适用于 V4 工程')
     spec = existing.get('format')
     if args.format:
         selected, _ = formats.route(args.format)
@@ -184,13 +164,14 @@ def main():
         context = dict(context, format=spec, skill=folder.name+'/SKILL.md')
         if pair:
             context['fixed_roles'] = pair
-    print(json.dumps(dict(context=context, version=existing.get('version',3) if existing else None,
+    print(json.dumps(dict(context=context, version=existing.get('version'),
                           mode=existing.get('mode'), phase=existing.get('phase'), stage=existing.get('stage')),
                      ensure_ascii=False, indent=2))
 
 
 def verify(root, state):
     context = state['album']
+    check(state.get('creative')==2 and context.get('language_mode')=='story','需要当前创作流程')
     check(root.parent.name == '原创动画' and state['mode'] in MODES and
           state['stage'] == STAGES[state['phase']-1], '核对 V4 工程与阶段')
     check(context == read_album(root.parent.parent, context['episode']),
@@ -225,14 +206,6 @@ def review_v4(root, state, paths):
     phase = state['phase']
     check(all(p.stat().st_size for p in paths), '成果为空')
     formats.review_files(state.get('format'), phase, paths)
-    if phase == 1 and state['album'].get('language_mode') == 'story':
-        check(state.get('creative') == 2, '新作须通过故事与对白检查')
-    elif phase == 1:
-        text = '\n'.join(p.read_text() for p in paths if p.suffix in ('.md','.txt'))
-        context = state['album']
-        check(context['sentence'] in text and all(
-            re.search(r'(?<![a-z])'+re.escape(w)+r'(?![a-z])', text, re.I)
-            for w in context['words']), '创作方案须保留本集核心词句')
     if phase == 2:
         parts = []
         for p in paths:

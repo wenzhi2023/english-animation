@@ -50,7 +50,7 @@ def actors_supported(story):
     return set(story['actors']) <= participants
 
 
-def develop(root, story, version=1):
+def develop(root, story):
     d = story.get('development')
     check(isinstance(d,dict) and story.get('direction'), '缺少创作比选或导演设计')
     words(d,'author silent swap language choice')
@@ -84,7 +84,7 @@ def develop(root, story, version=1):
             check(e.get('who') in actors, '决策主体不在本集')
         if b.get('en'):
             words(e,'speechNeed')
-            if version==2 and e.get('question')=='discover':
+            if e.get('question')=='discover':
                 e['speaker']=b['actor']
         if b['direct'].get('wait'):
             check(e['kind']=='wait' and events and events[-1].get('challenge'), '互动缺少判断依据')
@@ -99,8 +99,7 @@ def develop(root, story, version=1):
         check(story['direction'].get('interactive'), '互动游戏须有真实互动')
     check(any('viewer' in e.get('notice',{}) for e in events), '缺少观众视角')
     check(any(e.get('expect') for e in events), '缺少有回报的期待')
-    if version==2:
-        craft.develop(story)
+    craft.develop(story)
     result=inspect(events,events[-1]['end'])
     require_clear(result,d.get('holds',[]))
     for i,e in enumerate(events,1):
@@ -149,23 +148,18 @@ def review(root,state,paths):
     src=source(paths if phase==1 else previous(root,state,1))
     data=load(src)
     if phase==1:
-        if state['creative']==1:
-            check(data['beats'][-1]['end']%15==0,'旧版按整段拍摄')
-        develop(root,data,state["creative"])
+        develop(root,data)
         from album import story_context
         text=story(story_context(root,state,data),data)
         check(any(p.suffix=='.md' and p.read_text()==text for p in paths),'须送审相同故事生成的方案')
-        if state['album'].get('language_mode') == 'story':
-            return data['language']
-        return
+        return data['language']
     if phase==2:
         plans=[load(p) for p in paths if p.suffix=='.json']
         shots=one((d for d in plans if isinstance(d,list) and d and 'camera' in d[0]),'机位表')
         configs=[d for d in plans if isinstance(d,dict) and d.get('module')=='video']
         check(len(shots)==len(configs)==math.ceil(data['beats'][-1]['end']/15),'机位或分段数量不符')
         from timeline import shot_line, padding
-        if state['creative']==2:
-            craft.performance(data,shots)
+        craft.performance(data,shots)
         for plan in configs:
             info=plan['local_only']
             n=info['part']
@@ -177,16 +171,14 @@ def review(root,state,paths):
             start=(n-1)*15
             beats=[b for b in data['beats'] if start<b['end']<=start+15]
             usable=beats[-1]['end']-start
-            if state['creative']==2:
-                duration=craft.segment_length(usable)
-                check(plan['duration']==duration and info.get('usable_seconds',duration)==usable,'拍摄段时长不符')
-                if usable<duration:
-                    check(text.pop()==padding(usable,duration),'末段余量必须与故事分开')
+            duration=craft.segment_length(usable)
+            check(plan['duration']==duration and info.get('usable_seconds',duration)==usable,'拍摄段时长不符')
+            if usable<duration:
+                check(text.pop()==padding(usable,duration),'末段余量必须与故事分开')
             check(len(beats)==len(shot['camera']) and len(text)==len(beats)+3 and
                   text[2]==shot_line(shot),'导演正文缺少拍摄约束')
             for i,(b,c,line) in enumerate(zip(beats,shot['camera'],text[3:])):
-                if state['creative']==2:
-                    check(craft.acting_text(shot,i) in line,'导演正文缺实拍表演要求')
+                check(craft.acting_text(shot,i) in line,'导演正文缺实拍表演要求')
                 check(f'秒，{c}。'+b['action'] in line and b.get('en','') in line,'正文漏拍或改变动作')
         return
     if phase==3:
@@ -217,8 +209,7 @@ def review(root,state,paths):
     words(comparison,'sightline motive payoff interaction sound discrepancy')
     check(comparison.get('unresolved')==[], '仍有创作问题')
     if phase==3:
-        if state['creative']==2:
-            craft.visible(record,fragment=True)
+        craft.visible(record,fragment=True)
         jobs=[j for j in state.get('jobs',[]) if j['part']==state['part'] and j.get('status')!='failed']
         check(len(jobs)==1 and jobs[0].get('file'),'缺少本段任务原片')
         raw=resolve(root,jobs[0]['file'])
@@ -239,11 +230,10 @@ def review(root,state,paths):
     check(obs['sha256']==digest(movie),'观察记录过期')
     obs.update(events=record['events'],findings=record['findings'])
     result=audit(data,obs,movie,srt)
-    if state['creative']==2:
-        silent=one((p for p in paths if p.name=='无声初看.json'),'无声初看.json')
-        check(comparison.get('silent')==digest(silent),'无声初看记录变化')
-        craft.check_track(movie,srt,data,record,result['seconds'])
-        craft.final(data,record,comparison,load(silent),report['clean_sha256'],result['seconds'])
+    silent=one((p for p in paths if p.name=='无声初看.json'),'无声初看.json')
+    check(comparison.get('silent')==digest(silent),'无声初看记录变化')
+    craft.check_track(movie,srt,data,record,result['seconds'])
+    craft.final(data,record,comparison,load(silent),report['clean_sha256'],result['seconds'])
     check(not result['creative_issues'],'创意复核未通过')
     for note in result['review']:
         check(obs.get('responses',{}).get(note,'').strip(),'逐条处置 '+note)

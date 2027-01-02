@@ -16,7 +16,7 @@ def approved_boards(root):
         return set()
     return {h for entry in json.loads(state.read_text())['history']
             for name, h in entry.get('files', {}).items()
-            if entry.get('stage') == 5 or (entry.get('phase') == 2 and BOARD.search(name))
+            if (entry.get('phase') == 2 and BOARD.search(name))
             if Path(name).suffix.lower() in {'.png', '.jpg', '.jpeg', '.webp'}}
 
 
@@ -51,17 +51,17 @@ def check_plan(folder, config, ready=False, *, recovery=False):
         state = json.loads((root / '项目进度.json').read_text())
         check(state['stage']==8 and local.get('part')==state['part'], '配置不是当前待制作片段')
 
-        if state.get('version')==4:
-            from album import verify
-            verify(root, state)
-            check(state['phase']==3 and state.get('authorization'), '缺少本集生成授权或已结束生成')
-            if state.get('creative') and not recovery:
-                from creative import ready as verify_creative
-                verify_creative(root,state)
-            approved = next(e['files'] for e in reversed(state['history']) if e.get('phase')==2)
-            for source in (path,prompt):
-                check(approved.get(source.relative_to(root).as_posix())==digest(source),
-                      '配置或正文未通过拍摄设计审核，请重新送审')
+        check(state.get('version')==4,'拍摄需要 V4 工程')
+        from album import verify
+        verify(root, state)
+        check(state['phase']==3 and state.get('authorization'), '缺少本集生成授权或已结束生成')
+        if not recovery:
+            from creative import ready as verify_creative
+            verify_creative(root,state)
+        approved = next(e['files'] for e in reversed(state['history']) if e.get('phase')==2)
+        for source in (path,prompt):
+            check(approved.get(source.relative_to(root).as_posix())==digest(source),
+                  '配置或正文未通过拍摄设计审核，请重新送审')
 
     total = 0
     for key, label, limit in [('reference_images','图',9), ('reference_audios','音频',3),
@@ -81,7 +81,7 @@ def check_plan(folder, config, ready=False, *, recovery=False):
                 continue
             check(file.is_file(), f'素材缺失：{name}')
             actual = digest(file)
-            check(actual not in boards, '检测到第 5 步阅读图的同内容副本')
+            check(actual not in boards, '检测到阅读图的同内容副本')
             expected = local.get('sha256', {}).get(name)
             if name != tail:
                 check(expected, f'缺少素材摘要：{name}')

@@ -28,7 +28,7 @@ def draft():
 class Director(unittest.TestCase):
     def test_copy(self):
         ctx=dict(episode='EP001',age='4',level='L2',cast={'a':{'名字':'A'}},scenes=['s'],
-                 types=['t'],sentence='Which one?',words=['one'])
+                 types=['t'],frame='L1-36',sentence='Which one?',words=['one'])
         self.assertIn('关注点 0',story(ctx,draft()))
 
     def test_errors(self):

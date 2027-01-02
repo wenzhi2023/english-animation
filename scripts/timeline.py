@@ -40,8 +40,7 @@ def story(context, data):
     check(data['scene'] in context['scenes'] and data['type'] in context['types'], '场景或类型不属于专辑')
     names = {a:context['cast'][a]['名字'] for a in actors}
     focus = '、'.join(context['words'])+' · '+context['sentence']
-    if context.get('language_mode') == 'story':
-        focus = context['frame'] + ' · ' + focus
+    focus = context['frame'] + ' · ' + focus
     lines = [f"# {context['episode']} · {data['title']}", '',
              f"{context['age']} · {context['level']} · {data['type']} · {Path(data['scene']).stem}",
              '', focus, '',
@@ -85,12 +84,9 @@ def build(root, source, dest, design=None):
     src = resolve(root,source)
     data = json.loads(src.read_text())
     context = story_context(root, state, data)
-    if state.get('creative'):
-        from creative import develop, design_check
-        if not design:
-            develop(root,data,state["creative"])
-    if state.get('creative')!=2:
-        check(data['beats'][-1]['end']%15==0,'旧版按整段拍摄')
+    from creative import develop, design_check
+    if not design:
+        develop(root,data)
     copy = story(context,data)
     out = (root/dest).resolve()
     check(out.is_relative_to(root) and not out.exists(), '请使用剧集内新版本目录')
@@ -105,8 +101,7 @@ def build(root, source, dest, design=None):
           any(k.endswith('.md') and resolve(root,k).read_text()==copy and digest(resolve(root,k))==v
               for k,v in previous.items()), '须使用同批审核的故事数据和创作方案')
     shots = json.loads(resolve(root,design).read_text())
-    if state.get('creative')==2:
-        craft.performance(data,shots)
+    craft.performance(data,shots)
     check(len(shots)==math.ceil(data['beats'][-1]['end']/15), '分段数量错误')
     out.mkdir(parents=True)
     actors = data['actors']
@@ -135,12 +130,10 @@ def build(root, source, dest, design=None):
             local['previous_tail'] = tail
             labels.append(f'图{len(images)}为上段末帧，承接状态')
         lines = ['。'.join(labels)+'。','单画面，无文字，无字幕。参考录音只用于辨认音色，禁止播放参考录音或复读样音台词。仅念下列中文双引号内的英文，每处一次。无对白时闭嘴，仅保留环境声。仅说话者动嘴，逐词完整读出，保持道具和站位连续。']
-        if state.get('creative')==2:
-            lines[1]=lines[1].replace('仅保留环境声','保留环境、动作和自然呼吸声，不加旁白或配乐')
-        if state.get('creative'):
-            design_check(shot)
-            local['story_sha256']=digest(src)
-            lines.append(shot_line(shot))
+        lines[1]=lines[1].replace('仅保留环境声','保留环境、动作和自然呼吸声，不加旁白或配乐')
+        design_check(shot)
+        local['story_sha256']=digest(src)
+        lines.append(shot_line(shot))
         first = index
         while start<offset+15 and index<len(data['beats']):
             beat = data['beats'][index]
@@ -149,12 +142,12 @@ def build(root, source, dest, design=None):
             voice = '无对白'
             if beat.get('actor'):
                 voice = cast[beat['actor']]['名字']+'说“'+beat['en']+'”'
-            acting = craft.acting_text(shot,index-first) if state.get('creative')==2 else ''
+            acting = craft.acting_text(shot,index-first)
             lines.append(f"{start-offset}–{beat['end']-offset}秒，{camera}。{beat['action']}{performance(beat)}{direction(beat)}{acting}。{voice}")
             start = beat['end']
             index += 1
         check(len(shot['camera'])==index-first,'请逐条安排机位')
-        duration=craft.segment_length(start-offset) if state.get('creative')==2 else 15
+        duration=craft.segment_length(start-offset)
         if start<offset+duration:
             local['usable_seconds']=start-offset
             lines.append(padding(start-offset,duration))

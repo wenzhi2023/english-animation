@@ -1,4 +1,4 @@
-"""Small, opt-in approval journal for type-owned workflows outside V3/V4."""
+"""Small, opt-in approval journal for type-owned workflows outside V4."""
 from datetime import datetime, timezone
 import json
 import os

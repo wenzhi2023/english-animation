@@ -33,12 +33,11 @@ class AlbumTest(unittest.TestCase):
     def init(self, mode):
         with patch.object(sys, 'argv', ['album',str(self.root),'EP1','--init','--mode',mode]):
             album.main()
-        # Reproduce pre-director V4 files for backwards compatibility tests.
-        state=self.state()
-        self.assertEqual(state.pop('creative'),2)
-        self.assertEqual(state['album'].pop('language_mode'), 'story')
-        state['album'].update(words=['one','two','three'], sentence='Count with me!')
-        self.progress.write_text(json.dumps(state))
+        # Exercise stage transitions independently of the full production fixture.
+        self.choice = dict(words=['one','two','three'],frame='L1-36',sentence='Count with me!')
+        self.enterContext(patch('creative.review', return_value=self.choice))
+        self.enterContext(patch('creative.ready'))
+        self.enterContext(patch('album.resources',return_value=dict(words=self.choice['words'],frames={'L1-36':[]})))
 
     def state(self):
         return json.loads(self.progress.read_text())
@@ -76,7 +75,7 @@ class AlbumTest(unittest.TestCase):
         script.write_text('changed')
         with self.assertRaises(SystemExit):
             step(self.ep,'approve','test')
-        self.plan.write_text(self.plan.read_text().replace('one','four'))
+        (self.root/'专辑设定.md').write_text('changed')
         with self.assertRaises(SystemExit):
             step(self.ep,'review',script)
 
@@ -144,8 +143,12 @@ class AlbumTest(unittest.TestCase):
         from timeline import build
         from generate import run
         self.init('semi')
+        for method in ('creative.develop','creative.design_check','craft.performance'):
+            self.enterContext(patch(method))
+        for method in ('timeline.shot_line','craft.acting_text'):
+            self.enterContext(patch(method,return_value=''))
         src=self.ep/'story.json'
-        data=dict(title='Demo',actors=['a'],scene='世界观/场景库/a.png',type='故事动画型',
+        data=dict(language=self.choice,title='Demo',actors=['a'],scene='世界观/场景库/a.png',type='故事动画型',
                   idea='demo',notes='demo',beats=[
                       dict(action='数一数',end=5,actor='a',en='Count with me!',zh='一起数'),
                       dict(action='伸手',end=15,actor='a',en='One, two, three!',zh='一二三'),

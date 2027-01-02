@@ -3,6 +3,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
@@ -23,7 +24,7 @@ class Workflow(unittest.TestCase):
         self.img.write_bytes(b'color')
         self.audio = self.ep / 'voice.wav'
         self.audio.write_bytes(b'voice')
-        self.board = self.ep / 'panel.png'
+        self.board = self.ep / '九宫格.png'
         self.board.write_bytes(b'board')
         self.plan = self.ep / 'shot.json'
         self.data = dict(module='video', task_type='reference_to_video',
@@ -32,23 +33,25 @@ class Workflow(unittest.TestCase):
                          local_only=dict(part=1, sha256={p.name:digest(p) for p in [self.img,self.audio]}))
         self.write()
         self.set_stage(7)
+        for method in ('album.verify','creative.review','creative.ready'):
+            self.enterContext(patch(method,return_value=None))
 
     def set_stage(self, stage, part=1):
-        self.state.write_text(json.dumps(dict(stage=stage, part=part, total=2, pending={},
-            history=[dict(stage=5, files={'panel.png':digest(self.board)})])))
+        self.state.write_text(json.dumps(dict(version=4,creative=2,phase=2 if stage==7 else 3,mode='manual',authorization={'limit':2},album={},stage=stage, part=part, total=2, pending={},
+            history=[dict(phase=2, files={'九宫格.png':digest(self.board)})])))
 
     def write(self):
         self.plan.write_text(json.dumps(self.data))
 
-    def test_reader_image(self):
-        self.set_stage(5)
+    def test_reject_versionless(self):
+        self.state.write_text('{"stage":5}')
         with self.assertRaises(SystemExit):
-            step(self.ep,'review',self.txt)
-        step(self.ep,'review',self.board)
-        step(self.ep,'approve','test')
+            step(self.ep,'review',self.board)
+        with self.assertRaises(SystemExit):
+            step(self.ep,'init')
 
     def test_clean_plan_and_review(self):
-        step(self.ep,'review',self.plan,self.txt)
+        step(self.ep,'review',self.plan,self.txt,self.board)
         step(self.ep,'approve','test')
         self.assertEqual(check_plan(self.ep,self.plan,True),2)
         self.img.write_bytes(b'changed')
@@ -60,7 +63,7 @@ class Workflow(unittest.TestCase):
         self.data['local_only']['sha256'][self.img.name] = digest(self.img)
         self.write()
         with self.assertRaisesRegex(SystemExit,'副本'):
-            step(self.ep,'review',self.plan,self.txt)
+            step(self.ep,'review',self.plan,self.txt,self.board)
 
     def test_prompts(self):
         for bad in ['图1 九宫格','图2','图1 HEAVY','图1 “It’s big!”']:
@@ -85,8 +88,6 @@ class Workflow(unittest.TestCase):
         f.write_text('Look!')
         with self.assertRaises(SystemExit):
             resolve(self.ep,f)
-        step(self.ep,'review',f)
-        step(self.ep,'approve','test')
-        self.assertIn('../../成品/EP01/story.srt',json.loads(self.state.read_text())['history'][-1]['files'])
+        self.assertEqual(resolve(self.ep,f,True),f)
         with self.assertRaises(SystemExit):
             resolve(self.ep.parent/'EP02',f,True)
