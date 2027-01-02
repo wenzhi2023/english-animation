@@ -18,7 +18,9 @@ def run(folder, action, *args):
                 action, *args, validate=validate)
 ```
 
-init 新建项目，review 接收文件路径，approve 接收用户确认原话，status 只读。送审和批准都调用 validate，校验失败须抛异常。每个项目只有一份项目进度.json。自定义流程使用 workflow-1，最终记录兼容交接工具的 9/10 编码。它只管理审批，不能单凭这些记录发起付费生成。V4 专用生成与课程 usage 仍读取 V4 工程。
+init 新建项目，review 接收文件路径，approve 接收用户确认原话，status 只读。送审和批准都调用 validate，校验失败须抛异常。每个项目只有一份项目进度.json。自定义流程使用 workflow-1，最终记录兼容交接工具的 9/10 编码。课程 usage 仍读取 V4 工程。
+
+自定义流程如需分段生成，在拍摄前一个阶段一并核准全部分段 JSON 和提示词。进入拍摄阶段后调用 `run("authorize", 段数, 预算, 授权依据)`，可追加更低的总次数上限。按[公共拍摄规则](production.md)调用 generate.py，以已审配置 local_only.part 区分片段。自定义流程的专项验收由 validate 执行。拍摄阶段批准后授权失效。
 
 ## 可选 V4 制作流程
 
@@ -35,6 +37,4 @@ init 新建项目，review 接收文件路径，approve 接收用户确认原话
 - scripts/validate.py 接收故事，返回含 review 数组的报告。
 - roles 为 true 时，scripts/roles.py 接收 album 绝对目录和 cast ID 数组，返回角色映射或 null。续作沿用 fixed_roles 快照。检查时接收 roles 和 story，成功输出 null。
 - review_phases 为需要专项检查的阶段编号数组。scripts/review.py 接收 phase 和 paths 绝对路径数组，可返回 preview 路径子集，仅保留审批摘要。送审和批准都要通过。
-- production 可指定 reference_audio_seconds 和 max_attempts。默认每段一次，额外次数仍须满足本集授权、预算及原任务确认失败等条件。声明本身不授予费用权限。
-
-新增类型无需更改本库。V4 的创作比选、教学字段和拍摄审核属于整套预设，其他工作流可直接使用自定义阶段接口。
+- production 可指定 reference_audio_seconds。所有类型统一使用公共库的每段两次上限，类型配置不能增加次数。

@@ -210,9 +210,8 @@ def review(root,state,paths):
     check(comparison.get('unresolved')==[], '仍有创作问题')
     if phase==3:
         craft.visible(record,fragment=True)
-        jobs=[j for j in state.get('jobs',[]) if j['part']==state['part'] and j.get('status')!='failed']
-        check(len(jobs)==1 and jobs[0].get('file'),'缺少本段任务原片')
-        raw=resolve(root,jobs[0]['file'])
+        from takes import review_source
+        raw=review_source(root,state)
         movies=[p for p in paths if p.suffix=='.mp4']
         check(len(movies)==len({movie,raw}) and set(movies)=={movie,raw},'请同时提供当前任务原片与实际复核版')
         if movie!=raw:

@@ -111,7 +111,8 @@ class AlbumTest(unittest.TestCase):
         submit(prompt,plan,*extras)
         with self.assertRaises(SystemExit):
             check_plan(self.ep,plan,True)
-        step(self.ep,'authorize','1','10','test')
+        step(self.ep,'authorize','auto','10','test')
+        self.assertEqual(self.state()['authorization']['limit'],2)
         check_plan(self.ep,plan,True)
         prompt.write_text('图1“Changed!”')
         with self.assertRaises(SystemExit):

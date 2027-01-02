@@ -9,6 +9,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from takes import check_capacity, retake_evidence
 from formats import limits
 from preflight import check_plan
 from stage import check, digest, resolve
@@ -44,28 +45,30 @@ def payload(root, plan, ids):
     return data
 
 
-def run(root, config, ids, action='preview', cost=None, call=studio):
+def run(root, config, ids, action='preview', cost=None, call=studio, *, reason=None):
     root = Path(root).resolve()
     fd = os.open(root, os.O_RDONLY)
     try:
         fcntl.flock(fd,fcntl.LOCK_EX | fcntl.LOCK_NB)
-        return execute(root, config, ids, action, cost, call)
+        return execute(root, config, ids, action, cost, call, reason=reason)
     finally:
         os.close(fd)
 
 
-def execute(root, config, ids, action, cost, call):
+def execute(root, config, ids, action, cost, call, *, reason=None):
     path = root/'项目进度.json'
     state = json.loads(path.read_text())
-    check(state.get('version')==4 and not state['pending'], '只处理 V4 当前未送审片段')
+    custom = state.get('version')=='workflow-1'
+    check((custom or state.get('version')==4) and not state['pending'], '只处理当前未送审片段')
     config = resolve(root,config)
     # Retrieval of an existing task must not depend on newly required creative files.
     check_plan(root,config,True,recovery=action in ('status','download'))
     plan = json.loads(config.read_text())
+    part = plan['local_only']['part'] if custom else state['part']
     data = payload(root,plan,ids)
     signature = hashlib.sha256(json.dumps(data,sort_keys=True).encode()).hexdigest()
     jobs = state.setdefault('jobs',[])
-    attempts = [j for j in jobs if j['part']==state['part']]
+    attempts = [j for j in jobs if j['part']==part]
     job = attempts[-1] if attempts else None
 
     def save():
@@ -76,27 +79,25 @@ def execute(root, config, ids, action, cost, call):
     if action=='preview':
         return data
     check(action in ('reserve','retake','submit','status','download'), '未知操作')
-    policy = limits(state.get('format')) if action in ('reserve','retake','submit') else {}
+    policy = limits(state.get('format')) if not custom and action in ('reserve','retake','submit') else {}
     if 'reference_audio_seconds' in policy:
         seconds = sum(float(subprocess.check_output(['ffprobe','-v','error','-show_entries',
                       'format=duration','-of','csv=p=0',str(root/name)]))
                       for name in plan.get('reference_audios', []))
         check(seconds<=policy['reference_audio_seconds'], '参考音频超过时长限制，先截取完整短句并重新审核')
-    if action=='retake':
-        check(job and job.get('status')=='failed' and job['signature']!=signature,'仅允许已确认失败且修订参数的补拍')
-        check(len(attempts)<policy.get('max_attempts',1) and job.get('attempted') and job.get('id') and
-              state['authorization']['limit']>=state['total']+1,
-              '请核对本段补拍授权')
-        remote=call('inspect','--task',job['id'])
-        check(remote.get('id')==job['id'] and remote.get('status')=='failed','未确认原任务失败')
-        action,job="reserve",None
-    if not job:
-        check(action=='reserve', '请先预留，禁止跳过')
+    if action in ('reserve','submit','retake'):
+        check_capacity(state,part,adding=action=='retake' or not job)
+    if action=='retake' or not job:
+        check(action in ('reserve','retake'), '请先预留，禁止跳过')
         auth = state['authorization']
-        check(cost and cost>0 and len(jobs)<auth['limit'] and
+        check(type(cost) is int and cost>0 and len(jobs)<auth['limit'] and
               sum(j['cost'] for j in jobs)+cost<=auth['budget'], '核对单次最高费用与剩余预算')
-        job = dict(part=state['part'],cost=cost,signature=signature,
+        evidence = retake_evidence(root,job,reason,call) if action=='retake' else None
+        job = dict(part=part,cost=cost,signature=signature,
                    request_id=call('uuid')['request_id'])
+        if evidence:
+            job['retake_of'] = evidence
+            action = 'reserve'
         jobs.append(job)
         save()
     check(job['signature']==signature,'参数已改变，先核对原任务')
@@ -128,11 +129,12 @@ def execute(root, config, ids, action, cost, call):
         result=call('submit','--task',job['id'])
     if action=='download':
         check(result['status']=='completed','任务尚未完成')
-        out=root/'临时素材'/'原片'/f"{state['part']:02}-{job['request_id']}.mp4"
+        out=root/'临时素材'/'原片'/f"{part:02}-{job['request_id']}.mp4"
         check(out.resolve()==out and not out.exists(),'请核对输出路径')
         out.parent.mkdir(parents=True,exist_ok=True)
         call('download','--task',job['id'],'--out',str(out))
-        job['file']=out.relative_to(root).as_posix()
+        check(out.is_file() and out.stat().st_size, '未下载到原片')
+        job.update(file=out.relative_to(root).as_posix(),sha256=digest(out))
     job['status']=result.get('status','uncertain')
     save()
     return job
@@ -145,6 +147,7 @@ if __name__=='__main__':
     parser.add_argument('ids', type=Path)
     parser.add_argument('--action',choices=['preview','reserve','retake','submit','status','download'],default='preview')
     parser.add_argument('--cost',type=int)
+    parser.add_argument('--reason', help='首拍成功但质量不合格的具体原因')
     args=parser.parse_args()
-    print(json.dumps(run(args.episode,args.config,json.loads(args.ids.read_text()),args.action,args.cost),
+    print(json.dumps(run(args.episode,args.config,json.loads(args.ids.read_text()),args.action,args.cost,reason=args.reason),
                      ensure_ascii=False,indent=2))

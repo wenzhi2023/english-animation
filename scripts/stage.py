@@ -59,10 +59,9 @@ def step(folder,action,*args):
     if action=='restart-voices':
         pass
     elif action=='authorize':
-        check(s['phase']==3 and len(args)==3 and args[0].isascii() and args[0].isdecimal()
-              and int(args[0])>=s['total'] and args[1].isascii() and args[1].isdecimal() and int(args[1])>0 and all(a.strip() for a in args),
-              '请提供本集任务次数上限、费用上限及用户授权原话')
-        s['authorization']=dict(limit=int(args[0]), budget=int(args[1]), reply=args[2])
+        from takes import authorization
+        check(s['phase']==3 and len(args)==3, '请提供 auto 或更低次数上限、费用上限和授权依据')
+        s['authorization']=authorization(s['total'],args[1],args[2],args[0])
         s['history'].append(dict(authorization=s['authorization']))
     elif action=='review':
         check(n<=9 and args and (n!=8 or s['total']),'请提供成果，步骤8先设置段数')

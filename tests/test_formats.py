@@ -16,7 +16,7 @@ class Router(unittest.TestCase):
         (self.skill/'scripts').mkdir(parents=True)
         (self.skill/'SKILL.md').touch()
         self.spec = dict(id='demo',version=1)
-        (self.skill/'v4.json').write_text(json.dumps(dict(format=self.spec,production=dict(max_attempts=2))))
+        (self.skill/'v4.json').write_text(json.dumps(dict(format=self.spec)))
         (self.skill/'scripts/validate.py').write_text("print('{}')")
         patcher = patch.object(formats,'ROOT',self.root.resolve())
         patcher.start()

@@ -34,7 +34,15 @@ def step(folder, spec, stages, action, *args, validate):
     i = state['cursor']
     check(0 <= i < len(names) and state['stage']==names[i], '已完成或进度异常')
     final = i == len(names)-1
-    if action == 'review':
+    if action == 'authorize':
+        from takes import authorization
+        check(i > 0 and not state['pending'] and len(args) in (3,4),
+              '先批准含分段配置和提示词的阶段，再提供段数、预算、授权依据及可选次数限制')
+        auth = authorization(*args)
+        check(not state.get('jobs') or state['total']==args[0], '已拍摄后不可重编分段')
+        state.update(total=args[0], authorization=auth)
+        state['history'].append(dict(authorization=auth, step=names[i]))
+    elif action == 'review':
         paths = [review_path(root,a,final) for a in args]
         check(paths and len(set(paths))==len(paths) and all(p.stat().st_size for p in paths),
               '请提供不重复的非空成果')
@@ -48,6 +56,7 @@ def step(folder, spec, stages, action, *args, validate):
         check(all(digest(p)==h for p,h in zip(paths,state['pending'].values())), '文件已改变，请重新审核')
         state['history'].append(dict(stage=9 if final else names[i], step=names[i],
             time=datetime.now(timezone.utc).isoformat(), files=state['pending'],reply=args[0]))
+        state.pop('authorization',None)
         state.update(cursor=i+1, pending={}, stage=10 if final else names[i+1])
     else:
         raise SystemExit('未知进度操作')

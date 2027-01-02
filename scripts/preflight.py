@@ -49,16 +49,22 @@ def check_plan(folder, config, ready=False, *, recovery=False):
     boards = approved_boards(root)
     if ready:
         state = json.loads((root / '项目进度.json').read_text())
-        check(state['stage']==8 and local.get('part')==state['part'], '配置不是当前待制作片段')
+        if state.get('version')=='workflow-1':
+            check(state.get('authorization') and 0 < state['cursor'] < len(state['steps'])
+                  and state['stage']==state['steps'][state['cursor']]
+                  and local['part']<=state['total'], '自定义阶段缺少拍摄授权或分段无效')
+            approved = next(e['files'] for e in reversed(state['history']) if 'files' in e)
+        else:
+            check(state['stage']==8 and local.get('part')==state['part'], '配置不是当前待制作片段')
 
-        check(state.get('version')==4,'拍摄需要 V4 工程')
-        from album import verify
-        verify(root, state)
-        check(state['phase']==3 and state.get('authorization'), '缺少本集生成授权或已结束生成')
-        if not recovery:
-            from creative import ready as verify_creative
-            verify_creative(root,state)
-        approved = next(e['files'] for e in reversed(state['history']) if e.get('phase')==2)
+            check(state.get('version')==4,'拍摄需要 V4 工程')
+            from album import verify
+            verify(root, state)
+            check(state['phase']==3 and state.get('authorization'), '缺少本集生成授权或已结束生成')
+            if not recovery:
+                from creative import ready as verify_creative
+                verify_creative(root,state)
+            approved = next(e['files'] for e in reversed(state['history']) if e.get('phase')==2)
         for source in (path,prompt):
             check(approved.get(source.relative_to(root).as_posix())==digest(source),
                   '配置或正文未通过拍摄设计审核，请重新送审')
