@@ -90,31 +90,11 @@ def resources(folder, context):
     return json.loads(result.stdout)
 
 
-def fixed_roles(folder, spec, cast):
-    path = Path(folder).expanduser() / '固定搭档.json'
-    if not spec or not path.exists():
-        return None
-    config = json.loads(path.read_text(encoding='utf-8-sig'))
-    check(isinstance(config, dict), '固定搭档须按模式配置')
-    if spec['id'] not in config:
-        return None
-    pair = config[spec['id']]
-    check(isinstance(pair, dict) and set(pair) == {'guide','learner'} and
-          all(isinstance(a, str) and a in cast for a in pair.values()) and
-          len(set(pair.values())) == 2, '固定搭档须为两位不同的已确认演员')
-    return pair
-
-
 def story_context(root, state, data):
     context = state['album']
     if context.get('language_mode') != 'story':
         return context
     pair = state.get('fixed_roles')
-    if pair:
-        teaching = data.get('situation', {}).get('teaching', {})
-        check(sorted(data.get('actors', [])) == sorted(pair.values()) and
-              all(teaching.get(key) == value for key, value in pair.items()),
-              f"固定搭档不符：引导者 {pair['guide']}，探索者 {pair['learner']}")
     choice = data.get('language')
     check(isinstance(choice, dict) and set(choice) == {'words','frame','sentence'},
           '先选故事，再填写 language 的 words、frame、sentence')
@@ -133,7 +113,7 @@ def story_context(root, state, data):
         event = next(e for e in reversed(state['history']) if e.get('phase') == 1)
         check(choice == event.get('language'), '词句与已审故事不一致')
     if 'format' in state or 'format' in data:
-        report = formats.evaluate(state.get('format'), data)
+        report = formats.evaluate(state.get('format'), data, pair)
         return {**context, **choice, 'format_report': report}
     return {**context, **choice}
 
@@ -154,7 +134,7 @@ def main():
     parser.add_argument('album', type=Path)
     parser.add_argument('episode')
     parser.add_argument('--mode', choices=MODES, default='semi')
-    parser.add_argument('--format', choices=formats.SKILLS)
+    parser.add_argument('--format')
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--draft', type=Path, help='只读校验类型草稿，不创建剧集')
     mode.add_argument('--init', action='store_true')
@@ -164,13 +144,14 @@ def main():
     project = args.album.expanduser().resolve()/context['project']
     progress = project/'项目进度.json'
     existing = json.loads(progress.read_text()) if progress.is_file() else {}
+    check(existing.get('version') != 'workflow-1', '自定义流程请使用对应类型入口')
     spec = existing.get('format')
     if args.format:
         selected, _ = formats.route(args.format)
         check(not progress.exists() or selected == spec, '旧工程不可切换创作类型')
         spec = selected
     pair = (existing.get('fixed_roles') if progress.exists()
-            else fixed_roles(args.album, spec, context['cast']))
+            else formats.fixed_roles(args.album, spec, context['cast']))
     if args.draft:
         check(spec and context.get('language_mode') == 'story', '草稿需要明确创作模式')
         try:
@@ -243,9 +224,7 @@ def audit_files(paths, state):
 def review_v4(root, state, paths):
     phase = state['phase']
     check(all(p.stat().st_size for p in paths), '成果为空')
-    if phase == 1 and state.get('format', {}).get('id') == 'situational':
-        from creative import source
-        formats.check_preview(state['format'], source(paths), paths)
+    formats.review_files(state.get('format'), phase, paths)
     if phase == 1 and state['album'].get('language_mode') == 'story':
         check(state.get('creative') == 2, '新作须通过故事与对白检查')
     elif phase == 1:

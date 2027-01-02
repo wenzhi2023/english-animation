@@ -9,6 +9,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from formats import limits
 from preflight import check_plan
 from stage import check, digest, resolve
 
@@ -75,15 +76,15 @@ def execute(root, config, ids, action, cost, call):
     if action=='preview':
         return data
     check(action in ('reserve','retake','submit','status','download'), '未知操作')
-    if state.get('format',{}).get('id')=='situational' and action in ('reserve','retake','submit'):
+    policy = limits(state.get('format')) if action in ('reserve','retake','submit') else {}
+    if 'reference_audio_seconds' in policy:
         seconds = sum(float(subprocess.check_output(['ffprobe','-v','error','-show_entries',
                       'format=duration','-of','csv=p=0',str(root/name)]))
                       for name in plan.get('reference_audios', []))
-        check(seconds<=15, '参考音频合计超过15秒，先截取完整短句并重新审核')
+        check(seconds<=policy['reference_audio_seconds'], '参考音频超过时长限制，先截取完整短句并重新审核')
     if action=='retake':
         check(job and job.get('status')=='failed' and job['signature']!=signature,'仅允许已确认失败且修订参数的补拍')
-        check(len(attempts)==1 and job.get('attempted') and job.get('id') and
-              state.get('format',{}).get('id')=='situational' and
+        check(len(attempts)<policy.get('max_attempts',1) and job.get('attempted') and job.get('id') and
               state['authorization']['limit']>=state['total']+1,
               '请核对本段补拍授权')
         remote=call('inspect','--task',job['id'])

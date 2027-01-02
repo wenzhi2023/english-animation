@@ -31,6 +31,10 @@ def step(folder,action,*args):
     else:
         s=json.loads(p.read_text())
     n=s['stage']
+    if s.get('version') == 'workflow-1':
+        check(action=='status','自定义流程请用对应类型入口')
+        print(json.dumps(s,ensure_ascii=False,indent=2))
+        return
     v4 = s.get('version') == 4
     if v4:
         import album
@@ -124,11 +128,12 @@ def step(folder,action,*args):
                 if s['phase'] == 1 and selection:
                     event['language'] = selection
                 event['creative']=s['creative']
-            if s['phase']==1 and s.get('format',{}).get('id')=='situational':
-                # The review copy is local. Retain its hash without making it a production input.
-                for key in list(pending):
-                    if key.lower().endswith('.mp4'):
-                        event['preview'] = {key: pending.pop(key)}
+            if s.get('format'):
+                from formats import review_files
+                files = {str(resolve(folder,k,n==9)): k for k in pending}
+                for path in review_files(s['format'],s['phase'],files):
+                    key = files[path]
+                    event.setdefault('preview', {})[key] = pending.pop(key)
             event.update(phase=s['phase'],action=action)
             if 'audit_pending' in s:
                 event['audited']=s.pop('audit_pending')

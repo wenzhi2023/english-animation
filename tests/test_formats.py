@@ -10,7 +10,17 @@ import formats
 
 
 class Router(unittest.TestCase):
-    setUp = test_album.AlbumTest.setUp
+    def setUp(self):
+        test_album.AlbumTest.setUp(self)
+        self.skill = self.root/'english-animation-demo'
+        (self.skill/'scripts').mkdir(parents=True)
+        (self.skill/'SKILL.md').touch()
+        self.spec = dict(id='demo',version=1)
+        (self.skill/'v4.json').write_text(json.dumps(dict(format=self.spec,production=dict(max_attempts=2))))
+        (self.skill/'scripts/validate.py').write_text("print('{}')")
+        patcher = patch.object(formats,'ROOT',self.root.resolve())
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def run_cli(self, *args):
         buf = io.StringIO()
@@ -21,34 +31,46 @@ class Router(unittest.TestCase):
     def test_default_unchanged(self):
         self.assertNotIn('format', self.run_cli('--init')['context'])
         with self.assertRaises(SystemExit):
-            self.run_cli('--format', 'situational')
+            self.run_cli('--format', 'demo')
 
     def test_route_not_from_data(self):
         with self.assertRaises(SystemExit):
             formats.route('../outside')
 
-    @patch('formats.route', return_value=({'id':'situational','version':1}, album.Path('demo')))
-    def test_resume(self, route):
-        self.run_cli('--format','situational','--init')
-        self.assertEqual(self.run_cli()['context']['format']['id'],'situational')
+    def test_resume(self):
+        self.run_cli('--format','demo','--init')
+        self.assertEqual(self.run_cli()['context']['format']['id'],'demo')
         with self.assertRaises(SystemExit):
-            formats.evaluate({'id':'situational','version':1}, {})
+            formats.evaluate({'id':'demo','version':1}, {})
 
-    def test_pair_scope(self):
-        pair = dict(guide='a', learner='b')
-        (self.root/'固定搭档.json').write_text(json.dumps(dict(situational=pair)))
-        self.assertIsNone(album.fixed_roles(self.root,None,{}))
-        spec = dict(id='situational')
-        self.assertEqual(album.fixed_roles(self.root,spec,dict(a={},b={})),pair)
+    def test_unregistered_type(self):
+        self.assertEqual(formats.evaluate(self.spec,dict(format=self.spec)),{})
+        self.assertIsNone(formats.fixed_roles(self.root,self.spec,{}))
+        self.assertEqual(formats.review_files(self.spec,1,[]),[])
         with self.assertRaises(SystemExit):
-            album.fixed_roles(self.root,spec,dict(a={}))
+            formats.adapter(dict(id='demo',version=2))
+        with self.assertRaises(SystemExit):
+            formats.route('missing')
 
-    def test_motion_preview_scope(self):
-        self.assertIsNone(formats.check_preview(None,None,[]))
-        self.assertIsNone(formats.check_preview({'id':'other'},None,[]))
-        for paths in ([],[album.Path('a.mp4'),album.Path('b.mp4')]):
-            with self.assertRaisesRegex(SystemExit,'动作预演'):
-                formats.check_preview({'id':'situational'},None,paths)
+    def test_independent_workflow(self):
+        import workflow
+        import stage
+        def run(action,*args):
+            return workflow.step(self.ep,self.spec,['text','art'],action,*args,
+                                 validate=lambda name,paths: self.assertEqual(len(paths),1))
+        run('init')
+        with self.assertRaises(SystemExit):
+            stage.step(self.ep,'review','file')
+        file = self.ep/'text.md'
+        file.write_text('one')
+        run('review',file)
+        file.write_text('two')
+        with self.assertRaises(SystemExit):
+            run('approve','yes')
+        run('review',file)
+        self.assertEqual(run('approve','yes')['stage'],'art')
+        run('review',file)
+        self.assertEqual(run('approve','done')['stage'],10)
 
     def test_retake_keeps_failed_charge(self):
         from generate import execute
@@ -57,7 +79,7 @@ class Router(unittest.TestCase):
         cfg=self.ep/'task.json'
         cfg.write_text('{}')
         failed=dict(status='failed', id='old', part=1, signature='previous', cost=1, attempted=True)
-        state=dict(version=4, format={'id':'situational'}, part=1,total=2,pending={},
+        state=dict(version=4, format=self.spec, part=1,total=2,pending={},
                    jobs=[failed], authorization=dict(limit=4,budget=4))
         self.progress.write_text(json.dumps(state))
         call=Mock(side_effect=[dict(id='old',status='failed'),dict(request_id='new'),

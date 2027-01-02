@@ -1,9 +1,10 @@
-# English Animation · 英语启蒙动画导演
+# English Animation · 动画公共工具库
 
-V4 新作先执行[创作比选、认知检查与独立看片](references/creative.md)。本技能负责系列、角色、表演、故事和选词。新集先选有趣的故事，再从 english-album 选适龄词汇和句型。以下基础格式需按新流程补齐，旧审批不回填。
+独立的创作 Skill 决定如何写作、制作和送审。库按需提供审批记录、素材校验、时间线、声影任务、音画检查与交付工具。将仓库放在类型 Skill 同级，智能体直接使用类型 Skill。
 
-
-面向 3–8 岁儿童的 Codex Skill。用原创角色和短剧练习英语，支持 30、45、60、75 秒，默认 45 秒。按 15 秒规划素材，剪辑时长灵活，可按专辑选择审核模式。
+- 自定义阶段可直接调用 scripts/workflow.py。接入方式见[公共接口](references/formats.md)。
+- 选择 V4 时复用下方五步流程及完整创作检查。历史工程按[续作指南](LEGACY.md)保留原审批和命令。
+- 仅需媒体工具时可独立调用对应脚本，无须建立 V4 工程。
 
 ## V4 专辑入口
 
@@ -19,26 +20,25 @@ V4 第四、五步按 [第三阶段混剪与复核](references/repair.md) 执行
 
 需要 Git、Python 3.11 或更新版本、FFmpeg 和 ffprobe。图片优先原生生图，没有原生能力时用声影，视频生成需要同级目录下的 [声影 Skill](https://github.com/wenzhi2023/ShengyingSkill) 和有效授权。仅策划故事时无需视频额度。
 
-在尚未安装本技能时运行以下命令。已有版本请先备份个人配置。
+首次安装工具库时运行以下命令。已有版本请先备份个人配置。
 
 ```sh
-git clone https://github.com/wenzhi2023/english-animation.git ~/.codex/skills/english-animation
-cd ~/.codex/skills/english-animation
+git clone https://github.com/wenzhi2023/english-animation.git ./english-animation
+cd ./english-animation
 python3 -B scripts/studio.py --help
 ```
 
-最后一条命令用于检查声影入口，需要先安装到 ~/.codex/skills/shengying。使用环境变量 SHENGYING_API_KEY 或本地声影私有配置，切勿把密钥写入仓库。视频生成可能消耗额度。
+最后一条命令用于检查声影入口，需要先安装到同级 shengying。使用环境变量 SHENGYING_API_KEY 或本地声影私有配置，切勿把密钥写入仓库。视频生成可能消耗额度。
 
 ## 开始创作
 
 1. 修改 config.json 中的 project 和 cast，分别指向系列目录和其中的角色库。仓库仅含示例设定，不含角色图片、声音或剧集。
-2. 在 Codex 新会话中输入「使用 $english-animation 为我的原创系列准备角色库」。已有素材可提供角色.json、全员.png、单人四视图 PNG 和标准 WAV。
-3. 输入「使用 $english-animation 设计五个 45 秒的故事，练习 on、under、behind。先给我看选题」。
-4. 旧版逐步确认选题、剧本、选角、文字分镜、仅供人阅读的九宫格、彩色关键帧、导演提示词、分段制作和后期。续作时提供剧集目录。
+2. 在类型 Skill 中选择创作方法。无类型的旧工程按原版本继续。
+3. 旧版逐步确认选题、剧本、选角、文字分镜、仅供人阅读的九宫格、彩色关键帧、导演提示词、分段制作和后期。续作时提供剧集目录。
 
 ## V3.0 创作指南
 
-从[故事结构](references/story.md)选择开场与反转，用[喜剧表演](references/comedy.md)和[情境英语](references/english.md)设计可预测的动作，在[视听设计](references/directing.md)和[创作质检](references/quality.md)阶段复核音画与学习线索。完整规则见 [SKILL.md](SKILL.md)。
+从[故事结构](references/story.md)选择开场与反转，用[喜剧表演](references/comedy.md)和[情境英语](references/english.md)设计可预测的动作，在[视听设计](references/directing.md)和[创作质检](references/quality.md)阶段复核音画与学习线索。完整规则见 [续作指南](LEGACY.md)。
 
 ## 离线检查
 

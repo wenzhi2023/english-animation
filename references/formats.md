@@ -1,13 +1,40 @@
-# V4 创作模式
+# 独立创作入口与公共接口
 
-类型1映射到 situational v1。先运行 scripts/album.py 专辑目录 EP编号 读取已有模式。新作加 --format situational 查看路由，读输出 skill 指向的同级技能及其 references/contract.md。采用其情境编剧、导演与专项看片规则。选定无声动作后再 --bank。短答可只用一个完整单词，复练要有新动作或判断，稳定引导者可通过观察和保护贡献行动。专辑的建议时长和词数按情境调整，明确的用户要求优先。
+类型 Skill 自行定义适用范围、创作规则、审核顺序和入口。工具库不扫描、注册或选择类型。媒体校验、配音、剪辑工具按需使用。
 
-只写剧本用 --format situational --draft 草稿.json。正式开工在原 --init 命令同时传 --format situational，后续沿用进度顶层 format。第一阶段故事包含同版 format，timeline 及正式审稿都执行专项检查。第四阶段把本类型的实片观察写进原有终剪评审。保留原编剧比选、独立看片、费用授权及全部五步。没有模式的旧工程不补字段。
+## 自定义阶段
 
-扩展时只在 scripts/formats.py 注册可信同级目录和协议版本。validate.py 从标准输入读一份故事，失败退出非零，成功输出含 review 字符串数组的 JSON。不得根据剧本内容拼执行路径。升级须保留历史版本读取。课程资源接口不依赖注册表。
+在类型自己的脚本中将可信公共库 scripts 目录加入 sys.path，再调用下面的接口。阶段名、版本及检查函数由类型代码提供。变更流程时保留旧版本处理逻辑。
 
-专辑根可选 固定搭档.json，例如 `{"situational":{"guide":"actor_a","learner":"actor_b"}}`。ID 来自已确认角色库。选题前先读取带 --format 的 context.fixed_roles，仅使用指定的引导者及探索者，写入 situation.teaching。--draft 及正式故事校验核对双方身份，--init 在进度顶层保存 fixed_roles 供续作使用。未配置的模式和既有工程不追溯改角。
+```python
+from workflow import step
 
-## 类型1第一阶段动态预演
+def validate(name, paths):
+    if name == '文稿' and not any(p.suffix == '.md' for p in paths):
+        raise SystemExit('需要文稿')
 
-整集新送审遵循同级 english-animation-situational/references/animatic.md。故事 JSON、创作方案 Markdown、完整二维动态预演 MP4 一次交 stage.py review。先向用户展示能直接播放的动作预演，静态分镜仅辅助。只写稿、--draft 和已登记的旧待审包不补交。确认时按原流程核对全部文件摘要，历史 preview 保留预演摘要，后续制作不依赖本地预演副本。确认创作方案不自动采纳预演媒体或授权拍摄。
+def run(folder, action, *args):
+    return step(folder, {'id':'demo','version':1}, ['文稿','交付'],
+                action, *args, validate=validate)
+```
+
+init 新建项目，review 接收文件路径，approve 接收用户确认原话，status 只读。送审和批准都调用 validate，校验失败须抛异常。每个项目只有一份项目进度.json。自定义流程使用 workflow-1，最终记录兼容交接工具的 9/10 编码。它只管理审批，不能单凭这些记录发起付费生成。V4 专用生成与课程 usage 仍读取 V4 工程。
+
+## 可选 V4 制作流程
+
+需要现有五步、分段授权和创作检查的类型，在可信同级目录 english-animation-<id> 放 SKILL.md 和 v4.json，例如
+
+```json
+{"format":{"id":"demo","version":1}}
+```
+
+类型调用 scripts/album.py 专辑目录 EP编号 --format demo，按需加 --draft 草稿、--bank 或 --init。已有剧集按记录版本继续。不要从素材或工程安装代码。类型目录与脚本须为受信任的真实文件，外部技能入口可软链到它们。
+
+适配脚本从标准输入接收 JSON，标准输出一份 JSON，失败非零退出。
+
+- scripts/validate.py 接收故事，返回含 review 数组的报告。
+- roles 为 true 时，scripts/roles.py 接收 album 绝对目录和 cast ID 数组，返回角色映射或 null。续作沿用 fixed_roles 快照。检查时接收 roles 和 story，成功输出 null。
+- review_phases 为需要专项检查的阶段编号数组。scripts/review.py 接收 phase 和 paths 绝对路径数组，可返回 preview 路径子集，仅保留审批摘要。送审和批准都要通过。
+- production 可指定 reference_audio_seconds 和 max_attempts。默认每段一次，额外次数仍须满足本集授权、预算及原任务确认失败等条件。声明本身不授予费用权限。
+
+新增类型无需更改本库。V4 的创作比选、教学字段和拍摄审核属于整套预设，其他工作流可直接使用自定义阶段接口。
